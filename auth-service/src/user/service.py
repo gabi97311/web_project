@@ -1,0 +1,13 @@
+from src.user.repo import UserRepo
+from src.user.scheme import UserCreate
+from src.user.model import User
+
+class UserService:
+    def __init__(self, repo: UserRepo):
+        self._repo = repo
+
+    async def get_user_by_username(self, username: str) -> User:
+        return await self._repo.get_user_by_username(username)
+    
+    async def create(self, user_create: UserCreate) -> User: 
+        pass 
