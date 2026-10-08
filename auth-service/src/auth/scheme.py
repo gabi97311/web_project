@@ -1,9 +1,36 @@
-from pydantic import BaseModel, Field
+from datetime import datetime
+from typing import Optional
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from src.user.scheme import UserCreate
 
 
-class RegisterScheme(UserCreate):
-    pass
+class RegisterScheme(BaseModel):
+    username: str = Field(
+            min_length=3,
+            max_length=50,
+            description="Unique username",
+            examples=["ibragim_dev"],
+        )
+    email: EmailStr = Field(
+        max_length=255, description="User email address", examples=["user@example.com"]
+    )
+    first_name: Optional[str] = Field(
+        default=None, max_length=100, description="First name"
+    )
+    last_name: Optional[str] = Field(
+        default=None, max_length=100, description="Last name"
+    )
+    avatar_url: Optional[str] = Field(
+        default=None, max_length=512, description="Profile avatar URL"
+    )
+    password: str = Field(
+        min_length=8,
+        max_length=128,
+        description="Plaintext password (will be hashed)",
+        examples=["StrongP@ssw0rd!"],
+    )
 
 
 class LoginScheme(BaseModel):

@@ -29,11 +29,9 @@ class UserScheme(BaseModel):
 
 
 class UserCreate(UserScheme):
-    password: str = Field(
+    hashed_password: str = Field(
         min_length=8,
         max_length=128,
-        description="Plaintext password (will be hashed)",
-        examples=["StrongP@ssw0rd!"],
     )
 
 

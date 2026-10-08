@@ -1,9 +1,13 @@
+from pathlib import Path
+from pydantic import BaseModel
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+BASE_DIR = Path(__file__).parent.parent.parent
+
 class AuthJWT(BaseModel):
-    private_key_file: ...
-    public_key_file: ...
-    algorithm: str = 'RS256'
+    private_key_path: Path = BASE_DIR / "certs" / "private_key.pem" 
+    public_key_path: Path = BASE_DIR / "certs" / "public_key.pem"
+    algorithm: str = 'ES256'
     access_token_expire_mins: int = 15
 
 class Settings(BaseSettings): 

@@ -1,0 +1,6 @@
+.env
+__pycache__/
+frontend/
+.env.local
+**/certs/
+*.pyc

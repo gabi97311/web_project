@@ -1,8 +1,13 @@
+import uuid
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import SQLAlchemyError
 
-from src.user.scheme import UserCreate
 from src.user.model import User
+from src.user.scheme import UserCreate
+
+from src.core.exceptions import RepositoryError
 
 class UserRepo:
     def __init__(self, session: AsyncSession):
@@ -11,5 +16,15 @@ class UserRepo:
     async def get_user_by_username(self, username: str) -> User:
         stmt = select(User).where(User.username == username)
 
-    async def create(self, user_create: UserCreate): 
-        pass
+    async def create(self, user_create: UserCreate) -> User: 
+        user = User(**user_create.model_dump())
+        self._session.add(user)
+        try:
+            await self._session.commit()
+            await self._session.refresh(user)
+            return user
+        except SQLAlchemyError as e:
+            raise RepositoryError((f"Failed to create word: {e}")) from e
+
+    async def get_user_by_id(self, user_id: uuid) -> User:
+        return await self._session.get(User, user_id)

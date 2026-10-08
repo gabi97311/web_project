@@ -1,22 +1,35 @@
-class DomainError(Exception):
-    """Базовый класс для всех доменных ошибок приложения."""
+class AppError(Exception):
+    """Base application exception."""
+    pass
+
+class DomainError(AppError):
+    """Base domain exception."""
     pass
 
 class NotFoundError(DomainError):
-    """Базовый класс для ошибок 'не найдено'."""
-    pass
+    def __init__(self, entity: str, entity_id: int | str):
+        super().__init__(f"{entity} with id '{entity_id}' not found.")
+        self.entity = entity
+        self.entity_id = entity_id
 
 class AlreadyExistsError(DomainError):
-    """Базовый класс для ошибок 'уже существует'."""
     pass
 
-class ValidationError(DomainError):
-    """Базовый класс для доменных ошибок валидации (не путать с pydantic)."""
+class DomainValidationError(DomainError):
     pass
 
-class RepositoryError(Exception):
-    """Базовая ошибка уровня репозитория/инфраструктуры."""
+class InfrastructureError(AppError):
+    """Base infrastructure and external service exception."""
     pass
 
-class GeminiAPIError(Exception):
+class RepositoryError(InfrastructureError):
+    pass
+
+class ExternalServiceError(InfrastructureError):
+    pass
+
+class GeminiAPIError(ExternalServiceError):
+    pass
+
+class HasherError(InfrastructureError):
     pass
