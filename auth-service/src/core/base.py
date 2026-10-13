@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, Asyn
 from typing import Annotated
 from fastapi import Depends
 
-from Airline.auth_service.src.core.config import settings
+from src.core.config import settings
 
 async_engine = create_async_engine(settings.AUTH_DATABASE_URL)
 

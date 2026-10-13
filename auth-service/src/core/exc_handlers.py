@@ -29,6 +29,11 @@ async def hasher_error_handler(request: Request, ext: exc.HasherError):
         content={"detail": "Internal server error during data processing."},
     )
 
+async def invalid_credentials_hangdler(resquest: Request, ext: exc.InvalidCredentialsException):
+    return JSONResponse(
+        status_code=401,
+        content={"detail": "Invalid username or password"}
+    )
 
 def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(exc.AlreadyExistsError, already_exists_handler)
@@ -36,3 +41,4 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(exc.RepositoryError, repository_error_handler)
     app.add_exception_handler(exc.GeminiAPIError, gemini_api_error_handler)
     app.add_exception_handler(exc.HasherError, hasher_error_handler)
+    app.add_exception_handler(exc.InvalidCredentialsException, invalid_credentials_hangdler)

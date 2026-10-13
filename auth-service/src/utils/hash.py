@@ -15,7 +15,7 @@ class PasswordHasher:
 
     async def hash(self, password: str) -> str:
         try:
-            return await asyncio.to_thread(self._hasher.hash(password))
+            return await asyncio.to_thread(self._hasher.hash, password)
         except HashingError as e:
             raise HasherError from e
 

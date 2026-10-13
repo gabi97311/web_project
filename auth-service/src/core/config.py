@@ -9,6 +9,8 @@ class AuthJWT(BaseModel):
     public_key_path: Path = BASE_DIR / "certs" / "public_key.pem"
     algorithm: str = 'ES256'
     access_token_expire_mins: int = 15
+    refresh_token_expire_days: int = 30
+
 
 class Settings(BaseSettings): 
     app_name: str = 'payment'
@@ -20,14 +22,17 @@ class Settings(BaseSettings):
     ]
     
     auth_jwt: AuthJWT = AuthJWT()
+
     
     static_dir: str = 'static'
     debug: bool = True
 
+    COOKIE_SECURE: bool = False
+
     model_config = SettingsConfigDict(
-            env_file=dotenv_path,
-            env_file_encoding='utf-8',
-            extra='ignore'
+            env_file= BASE_DIR / ".env",
+            env_file_encoding= 'utf-8',
+            extra= 'ignore'
         )
         
 settings = Settings()

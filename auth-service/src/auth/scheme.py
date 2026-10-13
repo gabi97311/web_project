@@ -51,3 +51,6 @@ class TokenInfo(BaseModel):
         ..., description="JWT Refresh Token to obtain new access tokens"
     )
     token_type: str = Field(default="Bearer", description="Token type")
+
+class MessageResponse(BaseModel):
+    message: str

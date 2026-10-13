@@ -15,6 +15,8 @@ class UserRepo:
 
     async def get_user_by_username(self, username: str) -> User:
         stmt = select(User).where(User.username == username)
+        result = await self._session.execute(stmt)
+        return result.scalar_one_or_none()
 
     async def create(self, user_create: UserCreate) -> User: 
         user = User(**user_create.model_dump())

@@ -3,9 +3,10 @@ from src.user.scheme import UserCreate
 
 from src.auth.scheme import RegisterScheme, TokenInfo, LoginScheme
 
-from src.core.exceptions import AlreadyExistsError
+from src.core.exceptions import AlreadyExistsError, InvalidCredentialsException
 
 from src.utils.hash import hasher
+from src.utils import jwt
 
 
 class AuthService:
@@ -13,12 +14,12 @@ class AuthService:
         self._user_service = user_service
 
     async def register(self, register_data: RegisterScheme):
-        user = await self._user_service(register_data.username)
+        user = await self._user_service.get_user_by_username(register_data.username)
 
         if user:
             raise AlreadyExistsError(register_data.username)
 
-        hashed_password = hasher.hash(register_data.password)
+        hashed_password = await hasher.hash(register_data.password)
 
         user_create = UserCreate(
             **register_data.model_dump(), hashed_password=hashed_password
@@ -26,8 +27,13 @@ class AuthService:
 
         return await self._user_service.create(user_create)
 
-    async def login(self, login_data: LoginScheme):
+    async def login(self, login_data: LoginScheme) -> TokenInfo:
         user = await self._user_service.get_user_by_username(login_data.username)
 
-        if hasher.verify(user.hashed_password, login_data.password):
-            pass
+        if not user or not await hasher.verify(user.hashed_password, login_data.password):
+            raise InvalidCredentialsException()
+
+        access_token = jwt.create_access_token(user.id)
+        refresh_token = jwt.create_refresh_token(user.id)
+
+        return TokenInfo(access_token=access_token, refresh_token=refresh_token)

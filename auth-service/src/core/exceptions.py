@@ -15,6 +15,9 @@ class NotFoundError(DomainError):
 class AlreadyExistsError(DomainError):
     pass
 
+class InvalidCredentialsException(DomainError):
+    pass
+
 class DomainValidationError(DomainError):
     pass
 
