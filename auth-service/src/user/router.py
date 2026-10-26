@@ -7,3 +7,4 @@ router = APIRouter(prefix='/users', tags=['Users'])
 @router.get("/me", response_model=UserResponse)
 async def get_me(current_user=Depends(get_current_auth_user)):
     return current_user
+

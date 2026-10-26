@@ -25,7 +25,7 @@ class PasswordHasher:
             await asyncio.to_thread(self._hasher.verify, hashed_password, plain_password )
             return True
         except VerifyMismatchError:
-            raise HasherError()
+            return False
 
     async def needs_rehash(self, hashed_password: str) -> bool:
             return self._hasher.check_needs_rehash(hashed_password)

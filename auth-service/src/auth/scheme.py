@@ -33,6 +33,7 @@ class RegisterScheme(BaseModel):
     )
 
 
+
 class LoginScheme(BaseModel):
     username: str = Field(
         ...,

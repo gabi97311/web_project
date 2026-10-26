@@ -13,7 +13,7 @@ class UserRepo:
     def __init__(self, session: AsyncSession):
         self._session = session
 
-    async def get_user_by_username(self, username: str) -> User:
+    async def get_user_by_username(self, username: str) -> User | None:
         stmt = select(User).where(User.username == username)
         result = await self._session.execute(stmt)
         return result.scalar_one_or_none()
@@ -30,3 +30,8 @@ class UserRepo:
 
     async def get_user_by_id(self, user_id: uuid) -> User:
         return await self._session.get(User, user_id)
+
+    async def get_email(self, email: str) -> User: 
+        stmt = select(User).where(User.email == email)
+        result = await self._session.execute(stmt)
+        return result.scalar_one_or_none()

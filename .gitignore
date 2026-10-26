@@ -1,0 +1,8 @@
+__pycache__/
+frontend/
+.env.local
+airflow_compose/
+.env
+**/certs/
+*.pyc
+venv/

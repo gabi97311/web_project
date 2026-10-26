@@ -15,9 +15,13 @@ class AuthService:
 
     async def register(self, register_data: RegisterScheme):
         user = await self._user_service.get_user_by_username(register_data.username)
-
+        email = await self._user_service.get_email(register_data.email)
+        
         if user:
             raise AlreadyExistsError(register_data.username)
+
+        if email:
+            raise AlreadyExistsError(register_data.email)
 
         hashed_password = await hasher.hash(register_data.password)
 
@@ -30,9 +34,12 @@ class AuthService:
     async def login(self, login_data: LoginScheme) -> TokenInfo:
         user = await self._user_service.get_user_by_username(login_data.username)
 
-        if not user or not await hasher.verify(user.hashed_password, login_data.password):
+        if user is None:
             raise InvalidCredentialsException()
 
+        if not await hasher.verify(user.hashed_password, login_data.password):
+            raise InvalidCredentialsException()
+        
         access_token = jwt.create_access_token(user.id)
         refresh_token = jwt.create_refresh_token(user.id)
 

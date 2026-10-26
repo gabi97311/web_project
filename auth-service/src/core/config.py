@@ -13,7 +13,7 @@ class AuthJWT(BaseModel):
 
 
 class Settings(BaseSettings): 
-    app_name: str = 'payment'
+    app_name: str = 'auth_service'
     AUTH_DATABASE_URL: str
     
     cors_origins: list = [
