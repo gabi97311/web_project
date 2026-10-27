@@ -1,10 +1,6 @@
-from datetime import datetime
 from typing import Optional
-from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
-from src.user.scheme import UserCreate
-
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 class RegisterScheme(BaseModel):
     username: str = Field(
@@ -26,11 +22,25 @@ class RegisterScheme(BaseModel):
         default=None, max_length=512, description="Profile avatar URL"
     )
     password: str = Field(
-        min_length=8,
         max_length=128,
         description="Plaintext password (will be hashed)",
         examples=["StrongP@ssw0rd!"],
     )
+
+    @field_validator("password")
+    def check_password(cls, value):
+        # convert the password to a string if it is not already
+        value = str(value)
+        # check that the password has at least 8 characters, one uppercase letter, one lowercase letter, and one digit
+        if len(value) < 8:
+            raise ValueError("Password must have at least 8 characters")
+        if not any(c.isupper() for c in value):
+            raise ValueError("Password must have at least one uppercase letter")
+        if not any(c.islower() for c in value):
+            raise ValueError("Password must have at least one lowercase letter")
+        if not any(c.isdigit() for c in value):
+            raise ValueError("Password must have at least one digit")
+        return value
 
 
 
@@ -41,6 +51,7 @@ class LoginScheme(BaseModel):
         description="Username or email address for login",
         examples=["ibragim_dev", "user@example.com"],
     )
+    
     password: str = Field(
         ..., description="Plaintext user password", examples=["StrongP@ssw0rd!"]
     )

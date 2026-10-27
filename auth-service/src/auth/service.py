@@ -40,7 +40,7 @@ class AuthService:
         if not await hasher.verify(user.hashed_password, login_data.password):
             raise InvalidCredentialsException()
         
-        access_token = jwt.create_access_token(user.id)
-        refresh_token = jwt.create_refresh_token(user.id)
+        access_token = jwt.create_access_token(user)
+        refresh_token = jwt.create_refresh_token(user)
 
         return TokenInfo(access_token=access_token, refresh_token=refresh_token)

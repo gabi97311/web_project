@@ -35,3 +35,8 @@ class UserRepo:
         stmt = select(User).where(User.email == email)
         result = await self._session.execute(stmt)
         return result.scalar_one_or_none()
+
+    async def get_users(self):
+        stmt = select(User)
+        users = await self._session.execute(stmt) 
+        return users.scalars()

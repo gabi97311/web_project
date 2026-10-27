@@ -8,7 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from src.core.base import Base
 
 if TYPE_CHECKING:
-    from src.courses.model import Module
+    from src.modules.model import Module
 
 
 class Lesson(Base):
@@ -37,28 +37,29 @@ class Lesson(Base):
         String(512),
         nullable=True,
     )
+    target_gesture: Mapped[Optional[str]] = mapped_column(
+        String(100),
+        nullable=True,
+    )
     is_interactive: Mapped[bool] = mapped_column(
         Boolean,
         default=False,
         nullable=False,
     )
-    target_gesture: Mapped[Optional[str]] = mapped_column(
-        String(50),
-        nullable=True,
-    )
     order_index: Mapped[int] = mapped_column(
         Integer,
-        default=0,
         nullable=False,
     )
 
-    # Связи
     module: Mapped["Module"] = relationship(
+        "Module",
         back_populates="lessons",
     )
     media: Mapped[list["LessonMedia"]] = relationship(
+        "LessonMedia",
         back_populates="lesson",
         cascade="all, delete-orphan",
+        passive_deletes=True,
     )
 
     def __repr__(self) -> str:
@@ -79,18 +80,18 @@ class LessonMedia(Base):
         nullable=False,
         index=True,
     )
-    media_url: Mapped[str] = mapped_column(
-        String(512),
-        nullable=False,
-    )
     media_type: Mapped[str] = mapped_column(
         String(50),
         default="image",
         nullable=False,
     )
+    media_url: Mapped[str] = mapped_column(
+        String(512),
+        nullable=False,
+    )
 
-    # Связь с уроком
     lesson: Mapped["Lesson"] = relationship(
+        "Lesson",
         back_populates="media",
     )
 

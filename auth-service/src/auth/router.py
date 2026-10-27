@@ -39,3 +39,4 @@ async def login(
     )
 
     return {"message": "Successful, token has been saved in cookies"}
+

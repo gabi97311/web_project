@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class CourseScheme(BaseModel):
@@ -54,6 +54,14 @@ class CourseUpdate(BaseModel):
         default=None,
         description="Updated publication status",
     )
+
+    @field_validator("title", "is_published")
+    @classmethod
+    def _not_null(cls, value):
+        # NOT NULL columns: an explicit `null` in PATCH must not reach the DB
+        if value is None:
+            raise ValueError("must not be null")
+        return value
 
 
 class CourseResponse(CourseScheme):

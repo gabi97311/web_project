@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from src.courses.model import Course
     from src.lesssons.model import Lesson
 
+
 class Module(Base):
     __tablename__ = "modules"
 
@@ -31,19 +32,18 @@ class Module(Base):
     )
     order_index: Mapped[int] = mapped_column(
         Integer,
-        default=0,
         nullable=False,
     )
 
-    # Связь с родительским курсом
     course: Mapped["Course"] = relationship(
+        "Course",
         back_populates="modules",
     )
-
     lessons: Mapped[list["Lesson"]] = relationship(
         "Lesson",
         back_populates="module",
         cascade="all, delete-orphan",
+        passive_deletes=True,
         order_by="Lesson.order_index",
     )
 

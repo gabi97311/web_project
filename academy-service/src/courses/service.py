@@ -1,8 +1,7 @@
 from typing import Optional, Sequence
 from uuid import UUID
 
-from fastapi import HTTPException, status
-
+from src.core.exceptions import NotFoundError
 from src.courses.model import Course
 from src.courses.repo import CourseRepo
 from src.courses.scheme import CourseCreate, CourseUpdate
@@ -18,10 +17,7 @@ class CourseService:
     async def get_by_id(self, course_id: UUID) -> Course:
         course = await self._repo.get_by_id(course_id)
         if not course:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Course with ID {course_id} not found",
-            )
+            raise NotFoundError("Course", course_id)
         return course
 
     async def get_all(

@@ -1,15 +1,15 @@
 import uuid
 from datetime import datetime
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from sqlalchemy import Boolean, DateTime, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from src.modules.model import Module
+from src.core.base import Base
 
-class Base(DeclarativeBase):
-    pass
+if TYPE_CHECKING:
+    from src.modules.model import Module
 
 
 class Course(Base):
@@ -50,11 +50,12 @@ class Course(Base):
     )
 
     modules: Mapped[list["Module"]] = relationship(
-    "Module",
-    back_populates="course",
-    cascade="all, delete-orphan",
-    order_by="Module.order_index",
-)
+        "Module",
+        back_populates="course",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="Module.order_index",
+    )
 
     def __repr__(self) -> str:
         return f"<Course id={self.id} title='{self.title}' is_published={self.is_published}>"

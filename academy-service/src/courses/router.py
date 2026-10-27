@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query, status
 
 from src.courses.scheme import CourseCreate, CourseResponse, CourseUpdate
-from src.utils.dependencies import ServiceDep
+from src.utils.dependencies import ServiceDep, StaffOnly
 
 router = APIRouter(prefix="/courses", tags=["Courses"])
 
@@ -14,6 +14,7 @@ router = APIRouter(prefix="/courses", tags=["Courses"])
     response_model=CourseResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create a new course",
+    dependencies=[StaffOnly],
 )
 async def create(
     service: ServiceDep,
@@ -59,6 +60,7 @@ async def get_by_id(
     response_model=CourseResponse,
     status_code=status.HTTP_200_OK,
     summary="Update course",
+    dependencies=[StaffOnly],
 )
 async def update(
     course_id: UUID,
@@ -72,6 +74,7 @@ async def update(
     "/{course_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Delete course",
+    dependencies=[StaffOnly],
 )
 async def delete(
     course_id: UUID,

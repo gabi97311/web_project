@@ -8,7 +8,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 from src.core.config import settings
 from src.user.scheme import UserScheme
-
+from src.user.model import User
 
 class TokenType(StrEnum):
     ACCESS = "access"
@@ -48,10 +48,11 @@ def decode_jwt(
 
 
 def create_access_token(
-    user_id: UUID | str, extra_claims: dict[str, Any] | None = None
+    user: User | str, extra_claims: dict[str, Any] | None = None
 ) -> str:
     payload: dict[str, Any] = {
-        "sub": str(user_id),
+        "sub": str(user.id),
+        'role': str(user.role.value),
         TOKEN_TYPE_CLAIM: TokenType.ACCESS.value,
     }
     if extra_claims:
@@ -61,10 +62,10 @@ def create_access_token(
 
 
 def create_refresh_token(
-    user_id: UUID | str, extra_claims: dict[str, Any] | None = None
+    user: User | str, extra_claims: dict[str, Any] | None = None
 ) -> str:
     payload: dict[str, Any] = {
-        "sub": str(user_id),
+        "sub": str(user.id),
         TOKEN_TYPE_CLAIM: TokenType.REFRESH.value,
     }
 

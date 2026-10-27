@@ -25,3 +25,6 @@ class UserService:
 
     async def create(self, user_create: UserCreate) -> User:
         return await self._repo.create(user_create)
+
+    async def get_users(self) -> list[User]:
+        return await self._repo.get_users() 

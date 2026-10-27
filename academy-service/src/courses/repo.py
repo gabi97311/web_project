@@ -4,18 +4,19 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.repo import BaseRepo
 from src.courses.model import Course
 from src.courses.scheme import CourseCreate, CourseUpdate
 
 
-class CourseRepo:
+class CourseRepo(BaseRepo):
     def __init__(self, session: AsyncSession) -> None:
-        self._session = session
+        super().__init__(session)
 
     async def create(self, create_data: CourseCreate) -> Course:
         course = Course(**create_data.model_dump())
         self._session.add(course)
-        await self._session.commit()
+        await self._commit("create course")
         await self._session.refresh(course)
         return course
 
@@ -43,10 +44,10 @@ class CourseRepo:
         for field, value in patch_dict.items():
             setattr(course, field, value)
 
-        await self._session.commit()
+        await self._commit("update course")
         await self._session.refresh(course)
         return course
 
     async def delete(self, course: Course) -> None:
         await self._session.delete(course)
-        await self._session.commit()
+        await self._commit("delete course")
