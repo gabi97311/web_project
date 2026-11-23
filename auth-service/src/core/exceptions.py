@@ -36,3 +36,4 @@ class GeminiAPIError(ExternalServiceError):
 
 class HasherError(InfrastructureError):
     pass
+

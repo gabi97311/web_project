@@ -11,6 +11,8 @@ from src.user.service import UserService
 
 from src.auth.service import AuthService
 
+from src.email.service import EmailService
+
 from src.utils import jwt
 
 
@@ -27,8 +29,13 @@ class ServicesContainer:
         return UserService(UserRepo(self.session))
 
     @cached_property
+    def email(self) -> EmailService:
+        return EmailService(self.user)
+    
+    @cached_property
     def auth_service(self) -> AuthService:
-        return AuthService(self.user)
+        return AuthService(self.user, self.email)
+
 
 ServiceDep = Annotated[ServicesContainer, Depends(ServicesContainer)]
 

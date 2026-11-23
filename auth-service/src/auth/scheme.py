@@ -29,9 +29,7 @@ class RegisterScheme(BaseModel):
 
     @field_validator("password")
     def check_password(cls, value):
-        # convert the password to a string if it is not already
         value = str(value)
-        # check that the password has at least 8 characters, one uppercase letter, one lowercase letter, and one digit
         if len(value) < 8:
             raise ValueError("Password must have at least 8 characters")
         if not any(c.isupper() for c in value):
@@ -55,7 +53,6 @@ class LoginScheme(BaseModel):
     password: str = Field(
         ..., description="Plaintext user password", examples=["StrongP@ssw0rd!"]
     )
-
 
 class TokenInfo(BaseModel):
     access_token: str = Field(..., description="JWT Access Token for API authorization")

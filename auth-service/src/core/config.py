@@ -23,6 +23,17 @@ class Settings(BaseSettings):
     
     auth_jwt: AuthJWT = AuthJWT()
 
+    REDIS_URL: str
+
+    # ---- Email ----
+    MAIL_USERNAME: str
+    MAIL_PASSWORD: str
+    MAIL_FROM: str
+    MAIL_FROM_NAME: str
+    MAIL_PORT: int = 587
+    MAIL_SERVER: str = "smtp.gmail.com"
+    MAIL_STARTTLS: bool = True
+    MAIL_SSL_TLS: bool = False
     
     static_dir: str = 'static'
     debug: bool = True

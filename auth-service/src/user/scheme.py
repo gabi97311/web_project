@@ -51,6 +51,45 @@ class UserGoogleAuth(BaseModel):
 
 
 class UserUpdate(BaseModel):
-    first_name: Optional[str] = Field(default=None, max_length=100)
-    last_name: Optional[str] = Field(default=None, max_length=100)
-    avatar_url: Optional[str] = Field(default=None, max_length=512)
+    """Схема для частичного обновления профиля самим пользователем."""
+
+    username: Optional[str] = Field(
+        default=None, 
+        min_length=3, 
+        max_length=50, 
+        description="Уникальный логин пользователя"
+    )
+    email: Optional[EmailStr] = Field(
+        default=None, 
+        description="Электронная почта"
+    )
+    first_name: Optional[str] = Field(
+        default=None, 
+        max_length=100, 
+        description="Имя"
+    )
+    last_name: Optional[str] = Field(
+        default=None, 
+        max_length=100, 
+        description="Фамилия"
+    )
+    avatar_url: Optional[str] = Field(
+        default=None, 
+        max_length=512, 
+        description="Ссылка на аватар"
+    )
+
+    model_config = ConfigDict(
+        from_attributes=True,
+        extra="forbid",  # Запрещает передачу неуказанных полей (например, попытку подсунуть role)
+        str_strip_whitespace=True,
+    )
+
+    is_verified: Optional[bool] = None
+
+
+class UserAdminUpdate(UserUpdate):
+    """Схема для обновления пользователя администратором (с правами на роли и флаги)."""
+
+    role: Optional[UserRole] = None
+    is_active: Optional[bool] = None
