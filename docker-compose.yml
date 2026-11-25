@@ -35,6 +35,7 @@ services:
   auth-service:
     build: ./auth-service
     container_name: qolqanat-auth
+    restart: unless-stopped
     ports:
       - "8000:8000"
     env_file:
@@ -45,10 +46,17 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/openapi.json')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
   academy-service:
     build: ./academy-service
     container_name: qolqanat-academy
+    restart: unless-stopped
     ports:
       - "8001:8001"
     env_file:
@@ -57,15 +65,27 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8001/openapi.json')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
   ml-service:
     build: ./ml-service
     container_name: qolqanat-ml
+    restart: unless-stopped
     ports:
       - "8002:8002"
     env_file:
       - ./ml-service/.env
     command: uvicorn src.main:app --host 0.0.0.0 --port 8002
+    depends_on:
+      auth-service:
+        condition: service_healthy
+      academy-service:
+        condition: service_healthy
 
   frontend:
     build: ./frontend
@@ -74,9 +94,12 @@ services:
     ports:
       - "3000:80"
     depends_on:
-      - auth-service
-      - academy-service
-      - ml-service
+      auth-service:
+        condition: service_healthy
+      academy-service:
+        condition: service_healthy
+      ml-service:
+        condition: service_started
 
 volumes:
   postgres_data:
