@@ -1,0 +1,83 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: qolqanat-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: glove_auth_database
+    ports:
+      - "5435:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: qolqanat-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  auth-service:
+    build: ./auth-service
+    container_name: qolqanat-auth
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./auth-service/.env
+    command: sh -c "alembic upgrade head && uvicorn src.main:app --host 0.0.0.0 --port 8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  academy-service:
+    build: ./academy-service
+    container_name: qolqanat-academy
+    ports:
+      - "8001:8001"
+    env_file:
+      - ./academy-service/.env
+    command: sh -c "alembic upgrade head && uvicorn src.main:app --host 0.0.0.0 --port 8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  ml-service:
+    build: ./ml-service
+    container_name: qolqanat-ml
+    ports:
+      - "8002:8002"
+    env_file:
+      - ./ml-service/.env
+    command: uvicorn src.main:app --host 0.0.0.0 --port 8002
+
+  frontend:
+    build: ./frontend
+    container_name: qolqanat-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - auth-service
+      - academy-service
+      - ml-service
+
+volumes:
+  postgres_data:
+  redis_data:

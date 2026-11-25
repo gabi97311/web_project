@@ -3,3 +3,4 @@ __pycache__/
 .env.local
 **/certs/
 *.pyc
+.pytest_cache/
