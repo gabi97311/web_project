@@ -51,7 +51,7 @@ function HeroPreview({ t }) {
 
 export default function Landing() {
   const { user } = useAuth();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { hash } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const { data: courses, loading: coursesLoading } = useFetch(
@@ -60,7 +60,7 @@ export default function Landing() {
   );
   const stats = useCourseStats(courses);
   const done = new Set(Object.keys(user ? getProgress(user.id ?? user.username) : {}));
-  const revealRef = useReveal([coursesLoading]);
+  const revealRef = useReveal([coursesLoading, lang]);
 
   const primaryTo = user ? HOME_AUTH : '/register';
   const primaryLabel = user ? t('landing.ctaContinue') : t('landing.ctaStart');
@@ -184,27 +184,27 @@ export default function Landing() {
                 );
                 if (m.onClick) {
                   return (
-                    <button key={m.title} type="button" className="eco-tile eco-tile--btn" onClick={m.onClick} style={{ '--d': `${i * 55}ms` }}>
+                    <button key={i} type="button" className="eco-tile eco-tile--btn" onClick={m.onClick} style={{ '--d': `${i * 55}ms` }}>
                       {content}
                     </button>
                   );
                 }
                 if (m.to?.startsWith('/')) {
                   return (
-                    <Link key={m.title} to={m.to} className="eco-tile" style={{ '--d': `${i * 55}ms` }}>
+                    <Link key={i} to={m.to} className="eco-tile" style={{ '--d': `${i * 55}ms` }}>
                       {content}
                     </Link>
                   );
                 }
                 if (m.to?.startsWith('#')) {
                   return (
-                    <a key={m.title} href={m.to} className="eco-tile" style={{ '--d': `${i * 55}ms` }}>
+                    <a key={i} href={m.to} className="eco-tile" style={{ '--d': `${i * 55}ms` }}>
                       {content}
                     </a>
                   );
                 }
                 return (
-                  <div key={m.title} className="eco-tile" style={{ '--d': `${i * 55}ms` }}>
+                  <div key={i} className="eco-tile" style={{ '--d': `${i * 55}ms` }}>
                     {content}
                   </div>
                 );
@@ -247,7 +247,7 @@ export default function Landing() {
 
           <ol className="band-steps">
             {scenarios.map((s, i) => (
-              <li key={s.title} className="band-step" data-reveal style={{ '--d': `${i * 80}ms` }}>
+              <li key={i} className="band-step" data-reveal style={{ '--d': `${i * 80}ms` }}>
                 <span className="band-step__circle" aria-hidden="true">{i + 1}</span>
                 <span className="band-step__role">{s.role}</span>
                 <h3>{s.title}</h3>
@@ -343,7 +343,7 @@ export default function Landing() {
           </div>
           <ul className="specs">
             {specs.map((sp, i) => (
-              <li key={sp.title} className="specs__card" data-reveal style={{ '--d': `${i * 65}ms` }}>
+              <li key={i} className="specs__card" data-reveal style={{ '--d': `${i * 65}ms` }}>
                 <span className="specs__icon" aria-hidden="true"><Icon name={sp.icon} size={22} /></span>
                 <p className="specs__val">{sp.value}</p>
                 <h3>{sp.title}</h3>
@@ -361,8 +361,8 @@ export default function Landing() {
             <p className="lsec__kicker">{t('landing.faqKicker')}</p>
             <h2 className="ltitle">{t('landing.faqTitle1')}<em>{t('landing.faqTitleEm')}</em></h2>
           </div>
-          {faq.map(([q, a]) => (
-            <details key={q} className="faq">
+          {faq.map(([q, a], i) => (
+            <details key={i} className="faq">
               <summary>{q}</summary>
               <p>{a}</p>
             </details>
