@@ -3,12 +3,15 @@ import { Link, Navigate, useParams } from 'react-router-dom';
 import { academy } from '../api';
 import { useAuth } from '../AuthContext';
 import { useFetch } from '../hooks/useFetch';
+import { useI18n } from '../i18n';
 import { getDone, setLessonDone } from '../progress';
 import Breadcrumbs from '../components/Breadcrumbs';
 import Icon, { PlayIcon } from '../components/Icon';
 import LessonBody from '../components/LessonBody';
 import Ring from '../components/Ring';
+import { LessonSkeleton } from '../components/Skeleton';
 import StateView from '../components/StateView';
+import { useToast } from '../components/ToastContext';
 
 /**
  * Структура курса: прогресс, модули и уроки. Состояние урока видно не только цветом:
@@ -17,6 +20,7 @@ import StateView from '../components/StateView';
  *  • впереди — пустой кружок с номером.
  */
 function OutlineBody({ course, modules, courseId, lessonId, done, pct, doneCount, total, activeRef }) {
+  const { t } = useI18n();
   let n = 0;
   return (
     <>
@@ -24,8 +28,8 @@ function OutlineBody({ course, modules, courseId, lessonId, done, pct, doneCount
         <Ring value={pct} size={56} stroke={6}>{pct}%</Ring>
         <div>
           <Link to={`/courses/${courseId}`} className="cprog__title">{course.title}</Link>
-          <p className="cprog__meta">Пройдено {doneCount} из {total}</p>
-          <div className="progress" role="progressbar" aria-label="Прогресс по курсу" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+          <p className="cprog__meta">{t('lesson.doneOf', { done: doneCount, total })}</p>
+          <div className="progress" role="progressbar" aria-label={t('courseDetail.syllabus')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
             <div className="progress__bar" style={{ width: `${pct}%` }} />
           </div>
         </div>
@@ -33,7 +37,7 @@ function OutlineBody({ course, modules, courseId, lessonId, done, pct, doneCount
 
       {modules.map((m, mi) => (
         <section key={m.id} className="cmod">
-          <h2>Модуль {mi + 1}. {m.title}</h2>
+          <h2>{t('lesson.moduleNum', { n: mi + 1 })}. {m.title}</h2>
           <ol>
             {m.lessons.map((l) => {
               n += 1;
@@ -51,9 +55,8 @@ function OutlineBody({ course, modules, courseId, lessonId, done, pct, doneCount
                       {active ? <PlayIcon size={12} /> : isDone ? <Icon name="check" size={16} /> : n}
                     </span>
                     <span className="citem__title">{l.title}</span>
-                    {isDone && <span className="sr-only">(пройден)</span>}
-                    {l.is_interactive && <span className="badge badge--accent">перчатка</span>}
-                    {active && <span className="badge">Сейчас</span>}
+                    {l.is_interactive && <span className="badge badge--accent">{t('courseDetail.gloveSoon')}</span>}
+                    {active && <span className="badge">{t('lesson.nowBadge')}</span>}
                   </Link>
                 </li>
               );
@@ -83,14 +86,15 @@ function OutlineAside(props) {
 
 /** Телефон и планшет: свёрнутое содержание над уроком — переключить урок можно, не листая весь конспект. */
 function OutlineMobile({ index, ...props }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [props.lessonId]);
   return (
     <details className="outline-m" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
         <span className="outline-m__sum">
-          Урок {index + 1} из {props.total}
-          <small>Пройдено {props.doneCount} из {props.total} · содержание курса</small>
+          {t('lesson.lessonOf', { cur: index + 1, total: props.total })}
+          <small>{t('lesson.doneOf', { done: props.doneCount, total: props.total })} · {t('lesson.outlineSummary')}</small>
         </span>
       </summary>
       <div className="outline-m__body">
@@ -100,9 +104,41 @@ function OutlineMobile({ index, ...props }) {
   );
 }
 
+/** Узкий левый icon-rail в стиле референса: круговой прогресс вверху + квадратные иконки уроков. */
+function LessonRail({ courseId, all, lessonId, done, pct }) {
+  return (
+    <aside className="lrail" aria-label="Course progress rail">
+      <div className="lrail__ring">
+        <Ring value={pct} size={50} stroke={5}>{pct}%</Ring>
+      </div>
+      <ol className="lrail__list">
+        {all.map((l, i) => {
+          const active = l.id === lessonId;
+          const isDone = done.has(l.id);
+          return (
+            <li key={l.id}>
+              <Link
+                to={`/learn/${courseId}/${l.id}`}
+                className={`lrail__btn ${active ? 'is-active' : ''} ${isDone ? 'is-done' : ''}`}
+                title={`${i + 1}. ${l.title}`}
+                aria-label={`${i + 1}. ${l.title}`}
+                aria-current={active ? 'page' : undefined}
+              >
+                {active ? <Icon name="book" size={18} /> : isDone ? <Icon name="check" size={18} /> : <span>{i + 1}</span>}
+              </Link>
+            </li>
+          );
+        })}
+      </ol>
+    </aside>
+  );
+}
+
 export default function Lesson() {
   const { courseId, lessonId } = useParams();
   const { user } = useAuth();
+  const { t } = useI18n();
+  const toast = useToast();
   const userKey = user.id ?? user.username;
 
   const [done, setDone] = useState(() => getDone(userKey));
@@ -142,10 +178,13 @@ export default function Lesson() {
   const moduleIndex = tree.data ? tree.data.modules.findIndex((m) => m.lessons.some((l) => l.id === lessonId)) : -1;
 
   const toggleDone = () => {
+    const nextState = !isDone;
     refocus.current = true;
-    setLessonDone(userKey, lessonId, !isDone);
+    setLessonDone(userKey, lessonId, nextState);
     setDone(getDone(userKey));
-    setJustDone(!isDone);
+    setJustDone(nextState);
+    if (nextState) toast.success(t('lesson.toastDone'));
+    else toast.info(t('lesson.toastUndone'));
   };
 
   const doneCount = all.filter((l) => done.has(l.id)).length;
@@ -164,12 +203,12 @@ export default function Lesson() {
   };
 
   return (
-    <StateView loading={tree.loading} error={tree.error} onRetry={tree.reload}>
+    <StateView loading={tree.loading} error={tree.error} onRetry={tree.reload} skeleton={<LessonSkeleton />}>
       {tree.data && (
         <div className="lesson">
           <Breadcrumbs
             items={[
-              { label: 'Курсы', to: '/courses' },
+              { label: t('nav.courses'), to: '/courses' },
               { label: tree.data.course.title, to: `/courses/${courseId}` },
               { label: lesson.data?.title },
             ]}
@@ -177,54 +216,76 @@ export default function Lesson() {
 
           <OutlineMobile {...outline} index={Math.max(idx, 0)} />
 
-          <div className="lesson__grid">
-            {/* Главное — слева: видео, практика, конспект, затем отметка «пройдено» и переходы */}
-            <main className="lesson__main">
+          <div className="lesson__grid lesson__grid--rail">
+            <LessonRail courseId={courseId} all={all} lessonId={lessonId} done={done} pct={pct} />
+
+            {/* Главное: заголовок с синими кнопками < >, видео, практика, конспект */}
+            <main id="main-content" className="lesson__main">
               <StateView loading={lesson.loading} error={lesson.error} onRetry={lesson.reload}>
                 {lesson.data && (
                   <article>
                     {idx >= 0 && (
                       <p className="lesson__eyebrow">
-                        {moduleIndex >= 0 && `Модуль ${moduleIndex + 1} · `}Урок {idx + 1} из {all.length}
+                        {moduleIndex >= 0 && `${t('lesson.moduleNum', { n: moduleIndex + 1 })} · `}
+                        {t('lesson.lessonOf', { cur: idx + 1, total: all.length })}
                       </p>
                     )}
                     <div className="lesson__head">
-                      <h1>{lesson.data.title}</h1>
-                      {isDone && <span className="badge badge--ok"><Icon name="check" size={16} /> Пройден</span>}
+                      <div className="lesson__titlewrap">
+                        <h1>{lesson.data.title}</h1>
+                        {isDone && <span className="badge badge--ok"><Icon name="check" size={16} /> {t('lesson.doneBadge')}</span>}
+                      </div>
+                      {(prev || next) && (
+                        <div className="lesson__toparrows" aria-label="Quick navigation">
+                          {prev ? (
+                            <Link to={`/learn/${courseId}/${prev.id}`} className="sqbtn" aria-label={t('lesson.prevLesson')} title={prev.title}>
+                              <Icon name="chevronLeft" size={20} />
+                            </Link>
+                          ) : (
+                            <span className="sqbtn is-disabled" aria-hidden="true"><Icon name="chevronLeft" size={20} /></span>
+                          )}
+                          {next ? (
+                            <Link to={`/learn/${courseId}/${next.id}`} className="sqbtn" aria-label={t('lesson.nextLesson')} title={next.title}>
+                              <Icon name="chevronRight" size={20} />
+                            </Link>
+                          ) : (
+                            <span className="sqbtn is-disabled" aria-hidden="true"><Icon name="chevronRight" size={20} /></span>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <LessonBody lesson={lesson.data} />
 
-                    {/* role=status: смена состояния озвучивается скринридером, а видна — значком, заголовком и текстом */}
                     <div role="status">
                       {isDone ? (
-                        <section className="donebox donebox--done" aria-label="Урок пройден">
+                        <section className="donebox donebox--done" aria-label={t('lesson.doneTitle')}>
                           <span className="donebox__icon" aria-hidden="true"><Icon name="check" size={30} /></span>
                           <div className="donebox__text">
-                            <h2>{courseComplete ? 'Курс пройден!' : justDone ? 'Отлично! Урок пройден' : 'Урок пройден'}</h2>
-                            <p>Пройдено уроков: {doneCount} из {all.length} ({pct}%).</p>
+                            <h2>{courseComplete ? t('lesson.doneTitleCourse') : justDone ? t('lesson.doneTitleJust') : t('lesson.doneTitle')}</h2>
+                            <p>{t('lesson.doneSub', { done: doneCount, total: all.length, pct })}</p>
                           </div>
                           <div className="donebox__actions">
                             {next && !courseComplete ? (
                               <Link ref={actionRef} className="btn btn--solid" to={`/learn/${courseId}/${next.id}`}>
-                                Следующий урок <Icon name="arrowRight" size={20} />
+                                {t('lesson.nextLesson')} <Icon name="arrowRight" size={20} />
                               </Link>
                             ) : (
-                              <Link ref={actionRef} className="btn btn--solid" to={`/courses/${courseId}`}>К странице курса</Link>
+                              <Link ref={actionRef} className="btn btn--solid" to={`/courses/${courseId}`}>{t('lesson.toCourse')}</Link>
                             )}
-                            <button type="button" className="btn btn--ghost" onClick={toggleDone}>Снять отметку</button>
+                            <button type="button" className="btn btn--ghost" onClick={toggleDone}>{t('lesson.unmark')}</button>
                           </div>
                         </section>
                       ) : (
-                        <section className="donebox" aria-label="Завершение урока">
+                        <section className="donebox" aria-label={t('lesson.finishTitle')}>
                           <span className="donebox__icon" aria-hidden="true"><Icon name="flag" size={26} /></span>
                           <div className="donebox__text">
-                            <h2>Закончили урок?</h2>
-                            <p>Отметьте его, чтобы сохранить прогресс.</p>
+                            <h2>{t('lesson.finishTitle')}</h2>
+                            <p>{t('lesson.finishSub')}</p>
                           </div>
                           <div className="donebox__actions">
                             <button ref={actionRef} type="button" className="btn btn--solid" onClick={toggleDone}>
-                              <Icon name="check" size={20} /> Отметить как пройденный
+                              <Icon name="check" size={20} /> {t('lesson.markDone')}
                             </button>
                           </div>
                         </section>
@@ -232,16 +293,16 @@ export default function Lesson() {
                     </div>
 
                     {(prev || next) && (
-                      <nav className="lessonnav" aria-label="Переход между уроками">
+                      <nav className="lessonnav" aria-label="Lesson navigation">
                         {prev && (
                           <Link className="btn btn--ghost lessonnav__btn" to={`/learn/${courseId}/${prev.id}`}>
-                            <span className="lessonnav__label"><Icon name="chevronLeft" size={16} /> Предыдущий урок</span>
+                            <span className="lessonnav__label"><Icon name="chevronLeft" size={16} /> {t('lesson.prevLesson')}</span>
                             <span className="lessonnav__title">{prev.title}</span>
                           </Link>
                         )}
                         {next && (
                           <Link className="btn btn--ghost lessonnav__btn lessonnav__btn--next" to={`/learn/${courseId}/${next.id}`}>
-                            <span className="lessonnav__label">Следующий урок <Icon name="chevronRight" size={16} /></span>
+                            <span className="lessonnav__label">{t('lesson.nextLesson')} <Icon name="chevronRight" size={16} /></span>
                             <span className="lessonnav__title">{next.title}</span>
                           </Link>
                         )}
@@ -254,6 +315,43 @@ export default function Lesson() {
 
             <OutlineAside {...outline} />
           </div>
+
+          {lesson.data && (
+            <nav className="lesson-dock" aria-label="Lesson controls">
+              {prev ? (
+                <Link className="lesson-dock__nav" to={`/learn/${courseId}/${prev.id}`}>
+                  <Icon name="chevronLeft" size={20} />
+                  <span>{t('lesson.dockBack')}</span>
+                </Link>
+              ) : (
+                <span className="lesson-dock__nav is-disabled" aria-hidden="true">
+                  <Icon name="chevronLeft" size={20} />
+                  <span>{t('lesson.dockBack')}</span>
+                </span>
+              )}
+
+              <button
+                type="button"
+                className={`lesson-dock__done ${isDone ? 'is-done' : ''}`}
+                onClick={toggleDone}
+              >
+                <Icon name="check" size={18} />
+                <span>{isDone ? t('lesson.dockDone') : t('lesson.dockFinish')}</span>
+              </button>
+
+              {next ? (
+                <Link className="lesson-dock__nav" to={`/learn/${courseId}/${next.id}`}>
+                  <span>{t('lesson.dockNext')}</span>
+                  <Icon name="chevronRight" size={20} />
+                </Link>
+              ) : (
+                <Link className="lesson-dock__nav" to={`/courses/${courseId}`}>
+                  <span>{t('lesson.dockCourse')}</span>
+                  <Icon name="chevronRight" size={20} />
+                </Link>
+              )}
+            </nav>
+          )}
         </div>
       )}
     </StateView>

@@ -23,3 +23,18 @@ export function validateEmail(value) {
   const email = value.trim();
   return !EMAIL_RE.test(email) || email.length > 255 ? 'Введите корректный email' : '';
 }
+
+export function validateOptionalUrl(value) {
+  const trimmed = (value || '').trim();
+  if (!trimmed) return '';
+  if (trimmed.length > 512) return 'Ссылка не должна превышать 512 символов';
+  try {
+    const parsed = new URL(trimmed);
+    if (!['http:', 'https:'].includes(parsed.protocol)) {
+      return 'Ссылка должна начинаться с http:// или https://';
+    }
+    return '';
+  } catch {
+    return 'Введите корректный URL (например, https://example.com/...)';
+  }
+}

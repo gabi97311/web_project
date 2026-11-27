@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { useI18n } from '../i18n';
 
 // Поле формы: подпись всегда видна над полем (не placeholder). Ошибка и подсказка связаны через aria-describedby.
 export default function Field({
@@ -10,6 +11,7 @@ export default function Field({
   multiline = false,
   ...inputProps
 }) {
+  const { t } = useI18n();
   const id = useId();
   const [shown, setShown] = useState(false);
   const isPassword = type === 'password';
@@ -25,7 +27,7 @@ export default function Field({
     <div className="field">
       <label htmlFor={id}>
         {label}
-        {optional && <span className="field__optional"> (необязательно)</span>}
+        {optional && <span className="field__optional"> {t('auth.optional')}</span>}
       </label>
       <div className="field__control">
         {multiline ? (
@@ -35,7 +37,7 @@ export default function Field({
         )}
         {isPassword && (
           <button type="button" className="field__toggle" onClick={() => setShown((s) => !s)} aria-pressed={shown}>
-            {shown ? 'Скрыть' : 'Показать'}
+            {shown ? t('auth.hide') : t('auth.show')}
           </button>
         )}
       </div>

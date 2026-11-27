@@ -18,7 +18,7 @@ export function getStats(courseId) {
   return p;
 }
 
-// Возвращает { [courseId]: { modules, lessonIds } } — заполняется по мере загрузки.
+// Возвращает { [courseId]: { modules, lessonIds } | { unavailable: true } } — заполняется по мере загрузки.
 export function useCourseStats(courses) {
   const [stats, setStats] = useState({});
   useEffect(() => {
@@ -26,7 +26,7 @@ export function useCourseStats(courses) {
     (courses || []).forEach((c) => {
       getStats(c.id)
         .then((s) => !off && setStats((prev) => ({ ...prev, [c.id]: s })))
-        .catch(() => {});
+        .catch(() => !off && setStats((prev) => ({ ...prev, [c.id]: { unavailable: true, modules: 0, lessonIds: [] } })));
     });
     return () => { off = true; };
   }, [courses]);
@@ -34,7 +34,7 @@ export function useCourseStats(courses) {
 }
 
 export function percentDone(stats, done) {
-  if (!stats || !stats.lessonIds.length) return 0;
+  if (!stats || stats.unavailable || !stats.lessonIds?.length) return 0;
   const n = stats.lessonIds.filter((id) => done.has(id)).length;
   return Math.round((100 * n) / stats.lessonIds.length);
 }

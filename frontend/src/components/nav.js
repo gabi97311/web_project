@@ -4,9 +4,9 @@ import { STAFF_ROLES } from '../config';
 export function workspaceItems(user) {
   const items = [
     {
-      id: 'learn',
+      id: 'courses',
       to: '/courses',
-      label: 'Обучение',
+      label: 'Курсы',
       icon: 'book',
       match: (p) => p.startsWith('/courses') || p.startsWith('/learn'),
     },

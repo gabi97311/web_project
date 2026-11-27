@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../AuthContext';
 import { VERIFY_PATH } from '../config';
+import { useI18n } from '../i18n';
 import { afterAuthPath } from '../routes';
 import AuthLayout from '../components/AuthLayout';
 import Field from '../components/Field';
@@ -17,6 +18,7 @@ const INITIAL = {
 
 export default function Register() {
   const { register, login } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -90,9 +92,9 @@ export default function Register() {
 
   return (
     <AuthLayout
-      title={step === 'verify' ? 'Подтверждение почты' : 'Регистрация'}
-      switchText="Уже есть аккаунт?"
-      switchLink="Войти"
+      title={step === 'verify' ? t('auth.verifyTitle') : t('auth.registerTitle')}
+      switchText={t('auth.hasAccount')}
+      switchLink={t('nav.login')}
       switchTo="/login"
     >
       {step === 'verify' ? (
@@ -103,22 +105,21 @@ export default function Register() {
             onVerified={onVerified}
             onSkip={skip}
           />
-          <p className="auth__text">Подтвердить почту можно и позже — в профиле.</p>
+          <p className="auth__text">{t('auth.verifyLater')}</p>
         </>
       ) : (
         <>
           {formError && <p className="alert" role="alert">{formError}</p>}
           {verifyHint && (
             <p className="alert alert--ok" role="status">
-              Уже регистрировались, но не подтвердили почту?{' '}
-              <Link to={VERIFY_PATH} state={{ email: values.email.trim() }}>Подтвердить почту</Link>
+              <Link to={VERIFY_PATH} state={{ email: values.email.trim() }}>{t('auth.verifyTitle')}</Link>
             </p>
           )}
 
           <form onSubmit={onSubmit} noValidate>
             <Field
-              label="Логин"
-              hint="От 3 до 50 символов"
+              label={t('auth.username')}
+              hint={t('auth.usernameHint')}
               name="username"
               autoComplete="username"
               autoFocus
@@ -127,7 +128,7 @@ export default function Register() {
               error={errors.username}
             />
             <Field
-              label="Email"
+              label={t('auth.email')}
               name="email"
               type="email"
               autoComplete="email"
@@ -136,8 +137,8 @@ export default function Register() {
               error={errors.email}
             />
             <Field
-              label="Пароль"
-              hint="От 8 символов"
+              label={t('auth.password')}
+              hint={t('auth.passwordHint')}
               name="password"
               type="password"
               autoComplete="new-password"
@@ -146,7 +147,7 @@ export default function Register() {
               error={errors.password}
             />
             <Field
-              label="Повторите пароль"
+              label={t('auth.confirmPassword')}
               name="confirm"
               type="password"
               autoComplete="new-password"
@@ -156,7 +157,7 @@ export default function Register() {
             />
             <div className="auth__actions">
               <button className="btn btn--solid btn--block" type="submit" disabled={submitting}>
-                {submitting ? 'Создаём аккаунт…' : 'Зарегистрироваться'}
+                {submitting ? t('auth.creating') : t('nav.register')}
               </button>
             </div>
           </form>

@@ -1,39 +1,42 @@
 import { useEffect, useRef, useState } from 'react';
+import { useI18n } from '../../i18n';
 import ChatInput from './ChatInput';
 import ChatMessageList from './ChatMessageList';
 import WordsTool from './WordsTool';
 import Icon, { Fingers } from './icons';
 
-const TABS = [
-  { id: 'chat', label: 'Чат' },
-  { id: 'words', label: 'Слова → фраза' },
-];
-
-/**
- * Окно виджета. Остаётся смонтированным и когда закрыто (скрыто через CSS),
- * поэтому переписка, введённые слова и запросы в полёте не теряются.
- */
 export default function ChatWindow({ id, open, chat, onClose }) {
+  const { t } = useI18n();
   const [tab, setTab] = useState('chat');
+  const sectionRef = useRef(null);
   const inputRef = useRef(null);
   const { messages, busy, online, send, retry, clear } = chat;
 
-  // При открытии — фокус в поле ввода (если открыта вкладка «Чат»).
+  const tabs = [
+    { id: 'chat', label: t('chat.tabChat') },
+    { id: 'words', label: t('chat.tabWords') },
+  ];
+
+  useEffect(() => {
+    if (sectionRef.current) sectionRef.current.inert = !open;
+  }, [open]);
+
   useEffect(() => {
     if (open && tab === 'chat') {
-      const t = requestAnimationFrame(() => inputRef.current?.focus());
-      return () => cancelAnimationFrame(t);
+      const tmr = requestAnimationFrame(() => inputRef.current?.focus());
+      return () => cancelAnimationFrame(tmr);
     }
   }, [open, tab]);
 
-  const status = busy ? 'печатает…' : online ? 'онлайн' : 'нет связи';
+  const status = busy ? t('chat.typing') : online ? t('chat.online') : t('chat.offline');
 
   return (
     <section
+      ref={sectionRef}
       id={id}
       className={`qc-window ${open ? 'is-open' : ''}`}
       role="dialog"
-      aria-label="Ассистент Qolqanat"
+      aria-label={t('nav.assistant')}
       aria-modal="false"
       aria-hidden={!open}
     >
@@ -46,28 +49,28 @@ export default function ChatWindow({ id, open, chat, onClose }) {
           </span>
         </div>
         {tab === 'chat' && messages.length > 0 && (
-          <button type="button" className="qc-iconbtn" onClick={clear} aria-label="Новый чат" title="Новый чат">
+          <button type="button" className="qc-iconbtn" onClick={clear} aria-label={t('chat.newChat')} title={t('chat.newChat')}>
             <Icon name="plus" size={18} />
           </button>
         )}
-        <button type="button" className="qc-iconbtn" onClick={onClose} aria-label="Свернуть чат" title="Свернуть (Esc)">
+        <button type="button" className="qc-iconbtn" onClick={onClose} aria-label={t('chat.minimize')} title={t('chat.minimize')}>
           <Icon name="down" size={20} />
         </button>
       </header>
 
-      <div className="qc-tabs" role="tablist" aria-label="Режим">
-        {TABS.map((t) => (
+      <div className="qc-tabs" role="tablist" aria-label="Mode">
+        {tabs.map((tb) => (
           <button
-            key={t.id}
+            key={tb.id}
             type="button"
             role="tab"
-            id={`${id}-tab-${t.id}`}
-            aria-selected={tab === t.id}
-            aria-controls={`${id}-panel-${t.id}`}
-            className={tab === t.id ? 'is-on' : ''}
-            onClick={() => setTab(t.id)}
+            id={`${id}-tab-${tb.id}`}
+            aria-selected={tab === tb.id}
+            aria-controls={`${id}-panel-${tb.id}`}
+            className={tab === tb.id ? 'is-on' : ''}
+            onClick={() => setTab(tb.id)}
           >
-            {t.label}
+            {tb.label}
           </button>
         ))}
       </div>

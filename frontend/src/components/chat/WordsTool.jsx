@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { assistant, CHAT_LIMITS } from '../../api';
+import { useI18n } from '../../i18n';
+import { useToast } from '../ToastContext';
 import { chatErrorMessage, migrateKey } from './chatUtils';
 import Icon, { Fingers } from './icons';
 
@@ -30,9 +32,15 @@ function loadLang() {
 
 /** Вторая функция сервиса: слова, распознанные перчаткой → связная фраза (/gemini/structure-sentence). */
 export default function WordsTool() {
+  const { t, lang: appLang } = useI18n();
+  const toast = useToast();
   const [words, setWords] = useState([]);
   const [draft, setDraft] = useState('');
   const [lang, setLang] = useState(loadLang);
+
+  useEffect(() => {
+    if (LANGS.some((l) => l.id === appLang)) setLang(appLang);
+  }, [appLang]);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null); // { ok, text }
   const [copied, setCopied] = useState(false);
@@ -107,8 +115,11 @@ export default function WordsTool() {
     try {
       await navigator.clipboard.writeText(result.text);
       setCopied(true);
+      toast.success('Фраза скопирована в буфер обмена.');
       setTimeout(() => setCopied(false), 1500);
-    } catch { /* нет доступа к буферу — молча пропускаем */ }
+    } catch {
+      toast.error('Не удалось скопировать текст. Выделите и скопируйте его вручную.');
+    }
   }
 
   const canSubmit = !busy && (words.length > 0 || draft.trim().length > 0);
@@ -116,8 +127,8 @@ export default function WordsTool() {
   return (
     <div className="qc-words">
       <div className="qc-words__scroll">
-        <h3>Соберите фразу из слов</h3>
-        <p className="qc-lead">Введите слова, которые распознала перчатка. Пробел, запятая или Enter добавляют слово.</p>
+        <h3>{t('chat.wordsTitle')}</h3>
+        <p className="qc-lead">{t('chat.wordsLead')}</p>
 
         <div className="qc-seg" role="radiogroup" aria-label="Язык фразы">
           {LANGS.map((l) => (
@@ -157,34 +168,33 @@ export default function WordsTool() {
 
         <div className="qc-words__actions">
           <button type="button" className="btn btn--solid btn--sm" onClick={submit} disabled={!canSubmit}>
-            {busy ? 'Собираю…' : 'Собрать фразу'}
+            {busy ? t('chat.wordsBusy') : t('chat.wordsSubmit')}
           </button>
           <button type="button" className="btn btn--ghost btn--sm" onClick={clear} disabled={busy || (!words.length && !draft && !result)}>
-            Очистить
+            {t('chat.wordsClear')}
           </button>
           {!words.length && !draft && (
             <button type="button" className="qc-link" onClick={() => setWords(EXAMPLES[lang])}>
-              Вставить пример
+              {t('chat.wordsExample')}
             </button>
           )}
         </div>
 
-        {/* Резервируем место под результат, чтобы вёрстка не «прыгала». */}
         <div className="qc-result" aria-live="polite">
           {busy && (
-            <div className="qc-typing"><Fingers busy /><span>Qolqanat собирает фразу…</span></div>
+            <div className="qc-typing"><Fingers busy /><span>{t('chat.wordsBuilding')}</span></div>
           )}
           {!busy && result && (
             <div className={`qc-result__card ${result.ok ? '' : 'is-error'}`}>
               <p>{result.text}</p>
               {result.ok && (
                 <button type="button" className="qc-copy" onClick={copy}>
-                  <Icon name={copied ? 'check' : 'copy'} size={14} /> {copied ? 'Скопировано' : 'Копировать'}
+                  <Icon name={copied ? 'check' : 'copy'} size={14} /> {copied ? t('chat.copied') : t('chat.copy')}
                 </button>
               )}
               {!result.ok && (
                 <button type="button" className="qc-retry" onClick={submit}>
-                  <Icon name="refresh" size={14} /> Повторить
+                  <Icon name="refresh" size={14} /> {t('chat.retry')}
                 </button>
               )}
             </div>

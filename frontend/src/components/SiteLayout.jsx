@@ -1,12 +1,14 @@
 import { Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../AuthContext';
-import { APP_NAME } from '../config';
+import { useI18n } from '../i18n';
 import AppHeader from './AppHeader';
+import SiteFooter from './SiteFooter';
 import ChatWidget from './chat/ChatWidget';
 import TabBar from './TabBar';
 
 export default function SiteLayout() {
   const { user } = useAuth();
+  const { t } = useI18n();
   const { pathname } = useLocation();
 
   const landing = pathname === '/' || pathname === '/about';
@@ -17,16 +19,14 @@ export default function SiteLayout() {
   const showHeader = !(landing && !user);
 
   return (
-    <div className={`site ${user ? 'site--tabbar' : ''}`}>
+    <div className={`site ${user ? 'site--tabbar' : ''} ${learning ? 'site--learning' : ''}`}>
+      <a href="#main-content" className="skip-link">{t('nav.skip')}</a>
+
       {showHeader && <AppHeader />}
 
       <div className="site__body"><Outlet /></div>
 
-      {!landing && !learning && (
-        <footer className="footer">
-          <div className="container">© {new Date().getFullYear()} {APP_NAME}</div>
-        </footer>
-      )}
+      {!learning && <SiteFooter />}
 
       <TabBar />
 

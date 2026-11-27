@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../AuthContext';
+import { useI18n } from '../i18n';
 import { postAuthPath } from '../routes';
 import AuthLayout from '../components/AuthLayout';
 import Field from '../components/Field';
@@ -8,6 +9,7 @@ import { validateLogin } from '../validation';
 
 export default function Login() {
   const { login } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -35,10 +37,9 @@ export default function Login() {
     setFormError('');
     try {
       const me = await login(values.username.trim(), values.password);
-      // Почта не подтверждена → на ввод кода (state.from сохраняем, чтобы вернуться после подтверждения).
       navigate(postAuthPath(me, location), { replace: true, state: location.state });
     } catch (err) {
-      setFormError(err.status === 401 ? 'Неверный логин или пароль.' : err.message);
+      setFormError(err.status === 401 ? t('auth.badCredentials') : err.message);
     } finally {
       setSubmitting(false);
     }
@@ -46,9 +47,9 @@ export default function Login() {
 
   return (
     <AuthLayout
-      title="Вход"
-      switchText="Нет аккаунта?"
-      switchLink="Зарегистрироваться"
+      title={t('auth.loginTitle')}
+      switchText={t('auth.noAccount')}
+      switchLink={t('nav.register')}
       switchTo="/register"
     >
       {notice && <p className="alert alert--ok" role="status">{notice}</p>}
@@ -56,7 +57,7 @@ export default function Login() {
 
       <form onSubmit={onSubmit} noValidate>
         <Field
-          label="Логин"
+          label={t('auth.username')}
           name="username"
           autoComplete="username"
           autoFocus
@@ -65,7 +66,7 @@ export default function Login() {
           error={errors.username}
         />
         <Field
-          label="Пароль"
+          label={t('auth.password')}
           name="password"
           type="password"
           autoComplete="current-password"
@@ -73,10 +74,10 @@ export default function Login() {
           onChange={onChange}
           error={errors.password}
         />
-        <p className="field__hint">Восстановление пароля пока недоступно.</p>
+        <p className="field__hint">{t('auth.forgotHint')}</p>
         <div className="auth__actions">
           <button className="btn btn--solid btn--block" type="submit" disabled={submitting}>
-            {submitting ? 'Входим…' : 'Войти'}
+            {submitting ? t('auth.loggingIn') : t('nav.login')}
           </button>
         </div>
       </form>

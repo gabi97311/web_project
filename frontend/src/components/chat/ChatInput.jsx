@@ -1,15 +1,12 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { CHAT_LIMITS } from '../../api';
+import { useI18n } from '../../i18n';
 import Icon from './icons';
 
 const MAX_HEIGHT = 120; // px
 
-/**
- * Поле ввода: Enter — отправить, Shift+Enter — новая строка.
- * Во время IME-ввода (isComposing) Enter не отправляет сообщение.
- * Поле не блокируется, пока идёт ответ — можно готовить следующий вопрос.
- */
 const ChatInput = forwardRef(function ChatInput({ busy, onSend }, ref) {
+  const { t } = useI18n();
   const [text, setText] = useState('');
   const taRef = useRef(null);
 
@@ -52,17 +49,17 @@ const ChatInput = forwardRef(function ChatInput({ busy, onSend }, ref) {
           rows={1}
           value={text}
           maxLength={CHAT_LIMITS.message}
-          placeholder="Напишите вопрос…"
-          aria-label="Сообщение"
+          placeholder={t('chat.placeholder')}
+          aria-label={t('chat.placeholder')}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKeyDown}
         />
-        <button type="submit" className="qc-send" disabled={!canSend} aria-label="Отправить">
+        <button type="submit" className="qc-send" disabled={!canSend} aria-label={t('chat.send')}>
           <Icon name="send" size={18} />
         </button>
       </div>
       <small className={nearLimit ? 'is-warn' : ''}>
-        {nearLimit ? `${text.length} / ${CHAT_LIMITS.message}` : 'Enter — отправить, Shift+Enter — новая строка'}
+        {nearLimit ? `${text.length} / ${CHAT_LIMITS.message}` : t('chat.sendHint')}
       </small>
     </form>
   );

@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { LESSONS, MODULES, plural } from '../format';
-import Icon from './Icon';
+import { useI18n } from '../i18n';
+import { PlayIcon } from './Icon';
+import Ring from './Ring';
 
 function hash(text) {
   let h = 0;
@@ -8,14 +10,14 @@ function hash(text) {
   return h;
 }
 
-// Все пары тёмные: белый заголовок на любом из них читается с контрастом не ниже 4.5:1.
+// 4 фирменных градиента карточек из референса (синий→циан, фиолетовый→индиго, индиго→бирюза, глубокий синий→небесный).
 const GRADIENTS = [
-  ['#14246b', '#1558c8'],
-  ['#0f4c81', '#1565c0'],
-  ['#2a2f9e', '#5b4bd6'],
-  ['#0e5a8a', '#1b6fc0'],
-  ['#3a2f9e', '#1558c8'],
-  ['#1a3fa8', '#1b6fc0'],
+  ['#2563EB', '#00C2FF'],
+  ['#6D4CFF', '#4361EE'],
+  ['#1E3A8A', '#2563EB'],
+  ['#4F46E5', '#14B8A6'],
+  ['#2B59FF', '#38BDF8'],
+  ['#3730A3', '#3B82F6'],
 ];
 
 export function gradientFor(title) {
@@ -23,12 +25,14 @@ export function gradientFor(title) {
   return `linear-gradient(135deg, ${a}, ${b})`;
 }
 
-// Обложка для страницы курса (и как запасной вариант).
 export function Cover({ course, className = '' }) {
+  const [failed, setFailed] = useState(false);
+  const showImg = Boolean(course.cover_url && !failed);
+
   return (
-    <div className={`cover ${className}`} style={course.cover_url ? undefined : { background: gradientFor(course.title) }}>
-      {course.cover_url ? (
-        <img src={course.cover_url} alt="" loading="lazy" onError={(e) => (e.currentTarget.style.display = 'none')} />
+    <div className={`cover ${className}`} style={showImg ? undefined : { background: gradientFor(course.title) }}>
+      {showImg ? (
+        <img src={course.cover_url} alt={course.title} loading="lazy" onError={() => setFailed(true)} />
       ) : (
         <span aria-hidden="true">{course.title.slice(0, 1).toUpperCase()}</span>
       )}
@@ -36,32 +40,53 @@ export function Cover({ course, className = '' }) {
   );
 }
 
-// Карточка курса: название, сколько модулей и уроков, прогресс текстом и полоской и явное действие.
-// pct не передан (гость) — прогресс не показываем.
+/**
+ * Карточка курса в стиле референса:
+ *  - градиентная верхняя часть с круговым кольцом прогресса (%) слева и белым заголовком;
+ *  - плавающая круглая белая кнопка Play (▶) на стыке с нижней белой полосой;
+ *  - чистая белая нижняя полоса со статистикой модулей и уроков.
+ */
 export default function CourseCard({ course, stats, pct, to = `/courses/${course.id}` }) {
-  const hasProgress = typeof pct === 'number';
-  const started = hasProgress && pct > 0;
-  const bg = course.cover_url
-    ? `linear-gradient(135deg, rgba(20,36,107,.9), rgba(21,88,200,.85)), url("${course.cover_url}") center/cover`
-    : gradientFor(course.title);
+  const { t, countModules, countLessons } = useI18n();
+  const [imgFailed, setImgFailed] = useState(false);
+  const hasProgress = typeof pct === 'number' && !stats?.unavailable;
+  const showImg = Boolean(course.cover_url && !imgFailed);
+
+  const statsLabel = !stats
+    ? t('courses.loadingProgram')
+    : stats.unavailable
+      ? t('courses.courseProgram')
+      : `${countModules(stats.modules)} · ${countLessons(stats.lessonIds.length)}`;
 
   return (
     <Link to={to} className="lcard">
-      <div className="lcard__top" style={{ background: bg }}>
-        <h3 className="lcard__title">{course.title}</h3>
+      <div className="lcard__top" style={{ background: gradientFor(course.title) }}>
+        {showImg && (
+          <img
+            src={course.cover_url}
+            alt=""
+            className="lcard__bg"
+            loading="lazy"
+            onError={() => setImgFailed(true)}
+          />
+        )}
+        <div className="lcard__scrim" aria-hidden="true" />
+        <div className="lcard__top-row">
+          {hasProgress && (
+            <Ring value={pct} size={56} stroke={5} className="ring--card">
+              <span>{pct}%</span>
+            </Ring>
+          )}
+          <h3 className="lcard__title">{course.title}</h3>
+        </div>
+        <span className="lcard__play" aria-hidden="true">
+          <PlayIcon size={16} />
+        </span>
       </div>
       <div className="lcard__body">
-        <p className="lcard__stats">
-          {stats ? `${plural(stats.modules, MODULES)} · ${plural(stats.lessonIds.length, LESSONS)}` : 'Загрузка…'}
-        </p>
-        {hasProgress && (
-          <div className="lcard__progress">
-            <p>{started ? `Пройдено: ${pct}%` : 'Ещё не начат'}</p>
-            <div className="progress" aria-hidden="true"><div className="progress__bar" style={{ width: `${pct}%` }} /></div>
-          </div>
-        )}
+        <p className="lcard__stats">{statsLabel}</p>
         <span className="lcard__cta">
-          {started ? 'Продолжить' : 'Открыть курс'} <Icon name="arrowRight" size={20} />
+          {hasProgress && pct > 0 ? t('courses.continueCourse') : t('courses.openCourse')}
         </span>
       </div>
     </Link>

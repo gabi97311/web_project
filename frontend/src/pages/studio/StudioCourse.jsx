@@ -1,31 +1,42 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { academy } from '../../api';
 import { useFetch } from '../../hooks/useFetch';
+import { validateOptionalUrl } from '../../validation';
 import Breadcrumbs from '../../components/Breadcrumbs';
-import Field from '../../components/Field';
 import Checkbox from '../../components/Checkbox';
+import ConfirmDialog from '../../components/ConfirmDialog';
+import Field from '../../components/Field';
+import { RowsSkeleton } from '../../components/Skeleton';
 import StateView from '../../components/StateView';
+import { useToast } from '../../components/ToastContext';
 import LessonForm from './LessonForm';
 
 function CourseForm({ course, onSaved, onError }) {
+  const toast = useToast();
   const [v, setV] = useState({
     title: course.title,
     description: course.description ?? '',
     cover_url: course.cover_url ?? '',
     is_published: course.is_published,
   });
+  const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
 
   const set = (name) => (e) => {
-    setSaved(false);
+    setErrors((prev) => ({ ...prev, [name]: undefined }));
     setV((s) => ({ ...s, [name]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   };
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!v.title.trim()) return onError('Введите название курса');
+    const nextErrors = {};
+    if (!v.title.trim()) nextErrors.title = 'Введите название курса';
+    const urlErr = validateOptionalUrl(v.cover_url);
+    if (urlErr) nextErrors.cover_url = urlErr;
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
+
     setBusy(true);
     try {
       await academy.courses.update(course.id, {
@@ -34,8 +45,8 @@ function CourseForm({ course, onSaved, onError }) {
         cover_url: v.cover_url.trim() || null,
         is_published: v.is_published,
       });
-      setSaved(true);
       onError('');
+      toast.success('Изменения курса сохранены.');
       onSaved();
     } catch (err) {
       onError(err.message);
@@ -46,21 +57,34 @@ function CourseForm({ course, onSaved, onError }) {
 
   return (
     <form className="panel" onSubmit={submit} noValidate>
-      <Field label="Название" value={v.title} onChange={set('title')} maxLength={200} />
+      <Field label="Название" value={v.title} onChange={set('title')} maxLength={200} error={errors.title} />
       <Field label="Описание" multiline optional value={v.description} onChange={set('description')} />
-      <Field label="Ссылка на обложку" optional value={v.cover_url} onChange={set('cover_url')} maxLength={512} />
+      <Field
+        label="Ссылка на обложку"
+        optional
+        value={v.cover_url}
+        onChange={set('cover_url')}
+        maxLength={512}
+        placeholder="https://…"
+        error={errors.cover_url}
+      />
       <Checkbox label="Опубликован (виден студентам)" checked={v.is_published} onChange={set('is_published')} />
       <div className="lform__actions">
-        <button className="btn btn--solid btn--sm" disabled={busy}>{busy ? 'Сохраняем…' : 'Сохранить курс'}</button>
-        {saved && <span className="saved" role="status">Сохранено</span>}
+        <button type="submit" className="btn btn--solid btn--sm" disabled={busy}>
+          {busy ? 'Сохраняем…' : 'Сохранить курс'}
+        </button>
       </div>
     </form>
   );
 }
 
-function ModuleBlock({ module, index, total, siblings, run, reload }) {
+function ModuleBlock({ module, index, total, siblings, busy, run, reload, onRequestDelete }) {
   const [title, setTitle] = useState(module.title);
   const [editingLesson, setEditingLesson] = useState(null); // lesson | 'new' | null
+
+  useEffect(() => {
+    setTitle(module.title);
+  }, [module.title]);
 
   const swap = (list, i, j, api) =>
     run(async () => {
@@ -68,7 +92,7 @@ function ModuleBlock({ module, index, total, siblings, run, reload }) {
       // порядок хранится в order_index — меняем местами значения двух соседей
       await api.update(a.id, { order_index: b.order_index });
       await api.update(b.id, { order_index: a.order_index });
-    });
+    }, 'Порядок обновлён.');
 
   return (
     <section className="mblock">
@@ -76,14 +100,33 @@ function ModuleBlock({ module, index, total, siblings, run, reload }) {
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          onBlur={() => title.trim() && title !== module.title && run(() => academy.modules.update(module.id, { title: title.trim() }))}
+          onBlur={() =>
+            title.trim() &&
+            title.trim() !== module.title &&
+            run(() => academy.modules.update(module.id, { title: title.trim() }), 'Название модуля обновлено.')
+          }
           aria-label="Название модуля"
           maxLength={200}
         />
         <div className="row__actions">
-          <button className="btn btn--ghost btn--sm" disabled={index === 0} onClick={() => swap(siblings, index, index - 1, academy.modules)} aria-label="Выше">↑</button>
-          <button className="btn btn--ghost btn--sm" disabled={index === total - 1} onClick={() => swap(siblings, index, index + 1, academy.modules)} aria-label="Ниже">↓</button>
-          <button className="btn btn--danger btn--sm" onClick={() => window.confirm(`Удалить модуль «${module.title}» и его уроки?`) && run(() => academy.modules.remove(module.id))}>Удалить</button>
+          <button type="button" className="btn btn--ghost btn--sm" disabled={busy || index === 0} onClick={() => swap(siblings, index, index - 1, academy.modules)} aria-label="Переместить модуль выше">↑</button>
+          <button type="button" className="btn btn--ghost btn--sm" disabled={busy || index === total - 1} onClick={() => swap(siblings, index, index + 1, academy.modules)} aria-label="Переместить модуль ниже">↓</button>
+          <button
+            type="button"
+            className="btn btn--danger btn--sm"
+            disabled={busy}
+            onClick={() =>
+              onRequestDelete({
+                title: 'Удалить модуль?',
+                message: `Модуль «${module.title}» и все входящие в него уроки будут удалены.`,
+                confirmLabel: 'Удалить модуль',
+                action: () => academy.modules.remove(module.id),
+                successMsg: `Модуль «${module.title}» удалён.`,
+              })
+            }
+          >
+            Удалить
+          </button>
         </div>
       </div>
 
@@ -96,13 +139,28 @@ function ModuleBlock({ module, index, total, siblings, run, reload }) {
               <div className="row">
                 <span className="row__main">
                   {l.title}
-                  {l.is_interactive && <span className="badge badge--accent">с перчаткой</span>}
+                  {l.is_interactive && <span className="badge badge--accent">перчатка · скоро</span>}
                 </span>
                 <div className="row__actions">
-                  <button className="btn btn--ghost btn--sm" disabled={i === 0} onClick={() => swap(module.lessons, i, i - 1, academy.lessons)} aria-label="Выше">↑</button>
-                  <button className="btn btn--ghost btn--sm" disabled={i === module.lessons.length - 1} onClick={() => swap(module.lessons, i, i + 1, academy.lessons)} aria-label="Ниже">↓</button>
-                  <button className="btn btn--ghost btn--sm" onClick={() => setEditingLesson(l)}>Изменить</button>
-                  <button className="btn btn--danger btn--sm" onClick={() => window.confirm(`Удалить урок «${l.title}»?`) && run(() => academy.lessons.remove(l.id))}>Удалить</button>
+                  <button type="button" className="btn btn--ghost btn--sm" disabled={busy || i === 0} onClick={() => swap(module.lessons, i, i - 1, academy.lessons)} aria-label="Переместить урок выше">↑</button>
+                  <button type="button" className="btn btn--ghost btn--sm" disabled={busy || i === module.lessons.length - 1} onClick={() => swap(module.lessons, i, i + 1, academy.lessons)} aria-label="Переместить урок ниже">↓</button>
+                  <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => setEditingLesson(l)}>Изменить</button>
+                  <button
+                    type="button"
+                    className="btn btn--danger btn--sm"
+                    disabled={busy}
+                    onClick={() =>
+                      onRequestDelete({
+                        title: 'Удалить урок?',
+                        message: `Урок «${l.title}» будет удалён без возможности восстановления.`,
+                        confirmLabel: 'Удалить урок',
+                        action: () => academy.lessons.remove(l.id),
+                        successMsg: `Урок «${l.title}» удалён.`,
+                      })
+                    }
+                  >
+                    Удалить
+                  </button>
                 </div>
               </div>
             )}
@@ -113,7 +171,9 @@ function ModuleBlock({ module, index, total, siblings, run, reload }) {
       {editingLesson === 'new' ? (
         <LessonForm moduleId={module.id} onCancel={() => setEditingLesson(null)} onSaved={() => { setEditingLesson(null); reload(); }} />
       ) : (
-        <button className="btn btn--ghost btn--sm" onClick={() => setEditingLesson('new')}>+ Добавить урок</button>
+        <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => setEditingLesson('new')}>
+          + Добавить урок
+        </button>
       )}
     </section>
   );
@@ -121,34 +181,54 @@ function ModuleBlock({ module, index, total, siblings, run, reload }) {
 
 export default function StudioCourse() {
   const { courseId } = useParams();
+  const toast = useToast();
   const { data, error, loading, reload } = useFetch(() => academy.tree(courseId), [courseId]);
   const [actionError, setActionError] = useState('');
   const [newModule, setNewModule] = useState('');
+  const [moduleError, setModuleError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [confirmState, setConfirmState] = useState(null);
 
-  // Выполняет действие, затем перезагружает дерево курса.
-  const run = async (fn) => {
+  // Выполняет действие с блокировкой повторных кликов, затем перезагружает дерево курса.
+  const run = async (fn, successMsg = '') => {
+    if (busy) return;
+    setBusy(true);
     try {
       await fn();
       setActionError('');
+      if (successMsg) toast.success(successMsg);
       reload();
     } catch (err) {
       setActionError(err.message);
+    } finally {
+      setBusy(false);
     }
   };
 
   const addModule = (e) => {
     e.preventDefault();
-    if (!newModule.trim()) return;
+    if (!newModule.trim()) {
+      setModuleError('Введите название модуля');
+      return;
+    }
+    setModuleError('');
     run(async () => {
       await academy.modules.create({ course_id: courseId, title: newModule.trim() });
       setNewModule('');
-    });
+    }, 'Модуль добавлен.');
+  };
+
+  const handleConfirm = async () => {
+    if (!confirmState) return;
+    const { action, successMsg } = confirmState;
+    setConfirmState(null);
+    await run(action, successMsg);
   };
 
   return (
-    <StateView loading={loading} error={error} onRetry={reload}>
+    <StateView loading={loading} error={error} onRetry={reload} skeleton={<div className="container page"><RowsSkeleton count={5} /></div>}>
       {data && (
-        <div className="container page">
+        <main id="main-content" className="container page">
           <Breadcrumbs items={[{ label: 'Студия', to: '/studio' }, { label: data.course.title }]} />
           <div className="page__head">
             <h1>{data.course.title}</h1>
@@ -167,15 +247,40 @@ export default function StudioCourse() {
               index={i}
               total={data.modules.length}
               siblings={data.modules}
+              busy={busy}
               run={run}
               reload={reload}
+              onRequestDelete={setConfirmState}
             />
           ))}
           <form className="inline-form" onSubmit={addModule} noValidate>
-            <Field label="Новый модуль" placeholder="Название модуля" value={newModule} onChange={(e) => setNewModule(e.target.value)} />
-            <button className="btn btn--solid">Добавить модуль</button>
+            <Field
+              label="Новый модуль"
+              placeholder="Название модуля"
+              maxLength={200}
+              value={newModule}
+              error={moduleError}
+              onChange={(e) => {
+                setNewModule(e.target.value);
+                if (moduleError) setModuleError('');
+              }}
+            />
+            <button type="submit" className="btn btn--solid" disabled={busy}>
+              Добавить модуль
+            </button>
           </form>
-        </div>
+
+          <ConfirmDialog
+            open={Boolean(confirmState)}
+            title={confirmState?.title || ''}
+            message={confirmState?.message || ''}
+            confirmLabel={confirmState?.confirmLabel || 'Удалить'}
+            danger
+            busy={busy}
+            onConfirm={handleConfirm}
+            onCancel={() => setConfirmState(null)}
+          />
+        </main>
       )}
     </StateView>
   );

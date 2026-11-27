@@ -14,6 +14,7 @@ import VerifyEmail from './pages/VerifyEmail';
 import Profile from './pages/Profile';
 import Studio from './pages/studio/Studio';
 import StudioCourse from './pages/studio/StudioCourse';
+import NotFound from './pages/NotFound';
 
 function Protected({ children, staff = false }) {
   const { user, loading } = useAuth();
@@ -57,9 +58,8 @@ export default function App() {
         <Route path="/profile" element={<Protected><Profile /></Protected>} />
         <Route path="/studio" element={<Protected staff><Studio /></Protected>} />
         <Route path="/studio/courses/:courseId" element={<Protected staff><StudioCourse /></Protected>} />
+        <Route path="*" element={<NotFound />} />
       </Route>
-
-      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 }

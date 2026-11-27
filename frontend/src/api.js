@@ -11,6 +11,8 @@ export class ApiError extends Error {
 
 /** Событие, которое AuthContext слушает, чтобы сбросить пользователя при 401. */
 export const UNAUTHORIZED_EVENT = 'auth:unauthorized';
+/** Событие для централизованных toast-уведомлений о критических ошибках API (403/5xx/сеть). */
+export const API_ERROR_EVENT = 'api:error';
 
 function parseFields(data) {
   // FastAPI отдаёт 422 как { detail: [{ loc: ['body', 'email'], msg: '...' }] }
@@ -71,15 +73,20 @@ function makeClient(base) {
     }
 
     if (!res.ok) {
-      if (res.status === 401 && typeof window !== 'undefined') {
-        window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
-      }
-      throw new ApiError(
+      const error = new ApiError(
         res.status,
         parseMessage(res.status, data),
         parseFields(data),
         typeof data?.detail === 'string' ? data.detail : ''
       );
+      if (typeof window !== 'undefined') {
+        if (res.status === 401) {
+          window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+        } else if (res.status === 403 || res.status >= 500) {
+          window.dispatchEvent(new CustomEvent(API_ERROR_EVENT, { detail: error }));
+        }
+      }
+      throw error;
     }
     return data;
   };
