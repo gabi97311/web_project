@@ -1,16 +1,25 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from contextlib import asynccontextmanager
 
 from src.core.config import settings
 
 from src.courses.router import router as course_router
 from src.modules.router import router as module_router
 from src.lesssons.router import router as lesson_router
+from src.storage.router import router as storage_router
+
+from src.storage.client import create_s3_client
 
 from src.core.exc_handlers import register_exception_handlers
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with create_s3_client() as s3_client:
+        app.state.s3_client = s3_client
+        yield
 
-app = FastAPI()
+app = FastAPI(lifespan=lifespan)
 
 register_exception_handlers(app)
 
@@ -25,3 +34,4 @@ app.add_middleware(
 app.include_router(course_router)
 app.include_router(module_router)
 app.include_router(lesson_router)
+app.include_router(storage_router)

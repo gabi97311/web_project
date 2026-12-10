@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useStorageUrl } from '../hooks/useStorageUrl';
 import { useI18n } from '../i18n';
 import { PlayIcon } from './Icon';
 import Ring from './Ring';
@@ -26,13 +27,19 @@ export function gradientFor(title) {
 }
 
 export function Cover({ course, className = '' }) {
+  const { url: coverUrl } = useStorageUrl(course.cover_file_id, course.cover_url || '');
   const [failed, setFailed] = useState(false);
-  const showImg = Boolean(course.cover_url && !failed);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [coverUrl]);
+
+  const showImg = Boolean(coverUrl && !failed);
 
   return (
     <div className={`cover ${className}`} style={showImg ? undefined : { background: gradientFor(course.title) }}>
       {showImg ? (
-        <img src={course.cover_url} alt={course.title} loading="lazy" onError={() => setFailed(true)} />
+        <img src={coverUrl} alt={course.title} loading="lazy" onError={() => setFailed(true)} />
       ) : (
         <span aria-hidden="true">{course.title.slice(0, 1).toUpperCase()}</span>
       )}
@@ -48,9 +55,15 @@ export function Cover({ course, className = '' }) {
  */
 export default function CourseCard({ course, stats, pct, to = `/courses/${course.id}` }) {
   const { t, countModules, countLessons } = useI18n();
+  const { url: coverUrl } = useStorageUrl(course.cover_file_id, course.cover_url || '');
   const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [coverUrl]);
+
   const hasProgress = typeof pct === 'number' && !stats?.unavailable;
-  const showImg = Boolean(course.cover_url && !imgFailed);
+  const showImg = Boolean(coverUrl && !imgFailed);
 
   const statsLabel = !stats
     ? t('courses.loadingProgram')
@@ -63,7 +76,7 @@ export default function CourseCard({ course, stats, pct, to = `/courses/${course
       <div className="lcard__top" style={{ background: gradientFor(course.title) }}>
         {showImg && (
           <img
-            src={course.cover_url}
+            src={coverUrl}
             alt=""
             className="lcard__bg"
             loading="lazy"

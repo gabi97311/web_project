@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING, Optional
 
-from sqlalchemy import Boolean, DateTime, String, Text, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -27,6 +27,12 @@ class Course(Base):
     description: Mapped[Optional[str]] = mapped_column(
         Text,
         nullable=True,
+    )
+    cover_file_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("storage.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
     )
     cover_url: Mapped[Optional[str]] = mapped_column(
         String(512),

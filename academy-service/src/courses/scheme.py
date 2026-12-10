@@ -18,6 +18,10 @@ class CourseScheme(BaseModel):
         description="Detailed course description and learning objectives",
         examples=["Базовый курс по изучению дактиля и жестов с использованием умной перчатки."],
     )
+    cover_file_id: Optional[UUID] = Field(
+        default=None,
+        description="ID загруженной обложки курса (фото) в Storage",
+    )
     cover_url: Optional[str] = Field(
         default=None,
         max_length=512,
@@ -44,6 +48,10 @@ class CourseUpdate(BaseModel):
     description: Optional[str] = Field(
         default=None,
         description="Updated course description",
+    )
+    cover_file_id: Optional[UUID] = Field(
+        default=None,
+        description="Updated cover file ID in Storage",
     )
     cover_url: Optional[str] = Field(
         default=None,

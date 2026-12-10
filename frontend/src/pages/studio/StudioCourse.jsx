@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { academy } from '../../api';
 import { useFetch } from '../../hooks/useFetch';
@@ -6,22 +6,37 @@ import { validateOptionalUrl } from '../../validation';
 import Breadcrumbs from '../../components/Breadcrumbs';
 import Checkbox from '../../components/Checkbox';
 import ConfirmDialog from '../../components/ConfirmDialog';
+import { Cover } from '../../components/CourseCard';
 import Field from '../../components/Field';
-import { RowsSkeleton } from '../../components/Skeleton';
+import Icon from '../../components/Icon';
+import { EmptyState, RowsSkeleton } from '../../components/Skeleton';
 import StateView from '../../components/StateView';
 import { useToast } from '../../components/ToastContext';
+import FileUploader from './FileUploader';
 import LessonForm from './LessonForm';
+import StorageLibrary from './StorageLibrary';
 
-function CourseForm({ course, onSaved, onError }) {
+function CourseSettings({ course, modulesCount, lessonsCount, onSaved, onError }) {
   const toast = useToast();
   const [v, setV] = useState({
     title: course.title,
     description: course.description ?? '',
+    cover_file_id: course.cover_file_id ?? null,
     cover_url: course.cover_url ?? '',
     is_published: course.is_published,
   });
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setV({
+      title: course.title,
+      description: course.description ?? '',
+      cover_file_id: course.cover_file_id ?? null,
+      cover_url: course.cover_url ?? '',
+      is_published: course.is_published,
+    });
+  }, [course]);
 
   const set = (name) => (e) => {
     setErrors((prev) => ({ ...prev, [name]: undefined }));
@@ -32,7 +47,7 @@ function CourseForm({ course, onSaved, onError }) {
     e.preventDefault();
     const nextErrors = {};
     if (!v.title.trim()) nextErrors.title = 'Введите название курса';
-    const urlErr = validateOptionalUrl(v.cover_url);
+    const urlErr = !v.cover_file_id ? validateOptionalUrl(v.cover_url) : '';
     if (urlErr) nextErrors.cover_url = urlErr;
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
@@ -42,11 +57,12 @@ function CourseForm({ course, onSaved, onError }) {
       await academy.courses.update(course.id, {
         title: v.title.trim(),
         description: v.description.trim() || null,
-        cover_url: v.cover_url.trim() || null,
+        cover_file_id: v.cover_file_id || null,
+        cover_url: v.cover_file_id ? null : v.cover_url.trim() || null,
         is_published: v.is_published,
       });
       onError('');
-      toast.success('Изменения курса сохранены.');
+      toast.success('Настройки курса сохранены.');
       onSaved();
     } catch (err) {
       onError(err.message);
@@ -55,125 +71,257 @@ function CourseForm({ course, onSaved, onError }) {
     }
   };
 
+  const previewCourse = {
+    ...course,
+    title: v.title.trim() || 'Название курса',
+    description: v.description.trim(),
+    cover_file_id: v.cover_file_id,
+    cover_url: v.cover_file_id ? null : v.cover_url.trim() || null,
+  };
+
   return (
-    <form className="panel" onSubmit={submit} noValidate>
-      <Field label="Название" value={v.title} onChange={set('title')} maxLength={200} error={errors.title} />
-      <Field label="Описание" multiline optional value={v.description} onChange={set('description')} />
-      <Field
-        label="Ссылка на обложку"
-        optional
-        value={v.cover_url}
-        onChange={set('cover_url')}
-        maxLength={512}
-        placeholder="https://…"
-        error={errors.cover_url}
-      />
-      <Checkbox label="Опубликован (виден студентам)" checked={v.is_published} onChange={set('is_published')} />
-      <div className="lform__actions">
-        <button type="submit" className="btn btn--solid btn--sm" disabled={busy}>
-          {busy ? 'Сохраняем…' : 'Сохранить курс'}
-        </button>
-      </div>
-    </form>
+    <div className="csettings">
+      <form className="panel csettings__form" onSubmit={submit} noValidate>
+        <Field label="Название курса" value={v.title} onChange={set('title')} maxLength={200} error={errors.title} />
+        <Field
+          label="Описание"
+          multiline
+          optional
+          value={v.description}
+          onChange={set('description')}
+          placeholder="Чему научится студент и для кого этот курс…"
+        />
+
+        <FileUploader
+          kind="image"
+          label="Обложка курса"
+          hint="Загрузите фото в S3 (рекомендуется 16:9) или выберите из медиатеки."
+          fileId={v.cover_file_id}
+          externalUrl={v.cover_url}
+          externalPlaceholder="https://…/cover.jpg"
+          disabled={busy}
+          onChangeFileId={(fid) => setV((s) => ({ ...s, cover_file_id: fid }))}
+          onChangeExternalUrl={(url) => {
+            setErrors((prev) => ({ ...prev, cover_url: undefined }));
+            setV((s) => ({ ...s, cover_url: url }));
+          }}
+        />
+        {errors.cover_url && <p className="field__err" role="alert">{errors.cover_url}</p>}
+
+        <Checkbox label="Опубликован (виден студентам в каталоге)" checked={v.is_published} onChange={set('is_published')} />
+
+        <div className="lform__actions">
+          <button type="submit" className="btn btn--solid" disabled={busy}>
+            <Icon name="check" size={17} />
+            <span>{busy ? 'Сохраняем…' : 'Сохранить настройки'}</span>
+          </button>
+        </div>
+      </form>
+
+      <aside className="csettings__preview" aria-label="Предпросмотр обложки">
+        <span className="csettings__preview-label">Предпросмотр курса</span>
+        <div className="panel csettings__card">
+          <Cover course={previewCourse} className="cover--preview" />
+          <div className="csettings__card-body">
+            <span className={`status ${v.is_published ? 'status--on' : ''}`}>
+              {v.is_published ? 'Опубликован' : 'Черновик'}
+            </span>
+            <h3>{previewCourse.title}</h3>
+            {previewCourse.description && <p>{previewCourse.description}</p>}
+            <small>{modulesCount} модулей · {lessonsCount} уроков</small>
+          </div>
+        </div>
+      </aside>
+    </div>
   );
 }
 
-function ModuleBlock({ module, index, total, siblings, busy, run, reload, onRequestDelete }) {
+function ModuleOutline({
+  module,
+  index,
+  total,
+  siblings,
+  selection,
+  busy,
+  run,
+  onSelectLesson,
+  onCreateLesson,
+  onRequestDelete,
+}) {
   const [title, setTitle] = useState(module.title);
-  const [editingLesson, setEditingLesson] = useState(null); // lesson | 'new' | null
+  const [open, setOpen] = useState(true);
 
   useEffect(() => {
     setTitle(module.title);
   }, [module.title]);
 
+  const saveTitle = () => {
+    const trimmed = title.trim();
+    if (!trimmed) {
+      setTitle(module.title);
+      return;
+    }
+    if (trimmed !== module.title) {
+      run(() => academy.modules.update(module.id, { title: trimmed }), 'Название модуля обновлено.');
+    }
+  };
+
   const swap = (list, i, j, api) =>
     run(async () => {
-      const a = list[i], b = list[j];
-      // порядок хранится в order_index — меняем местами значения двух соседей
+      const a = list[i];
+      const b = list[j];
       await api.update(a.id, { order_index: b.order_index });
       await api.update(b.id, { order_index: a.order_index });
     }, 'Порядок обновлён.');
 
+  const isAddingHere = selection?.mode === 'new' && selection.moduleId === module.id;
+
   return (
-    <section className="mblock">
-      <div className="mblock__head">
+    <section className="mcard">
+      <div className="mcard__head">
+        <button
+          type="button"
+          className="mcard__toggle"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-label={open ? 'Свернуть модуль' : 'Развернуть модуль'}
+        >
+          <Icon name={open ? 'chevronDown' : 'chevronRight'} size={16} />
+          <span className="mcard__num">{index + 1}</span>
+        </button>
+
         <input
+          className="mcard__title"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          onBlur={() =>
-            title.trim() &&
-            title.trim() !== module.title &&
-            run(() => academy.modules.update(module.id, { title: title.trim() }), 'Название модуля обновлено.')
-          }
+          onBlur={saveTitle}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur();
+          }}
           aria-label="Название модуля"
           maxLength={200}
         />
-        <div className="row__actions">
-          <button type="button" className="btn btn--ghost btn--sm" disabled={busy || index === 0} onClick={() => swap(siblings, index, index - 1, academy.modules)} aria-label="Переместить модуль выше">↑</button>
-          <button type="button" className="btn btn--ghost btn--sm" disabled={busy || index === total - 1} onClick={() => swap(siblings, index, index + 1, academy.modules)} aria-label="Переместить модуль ниже">↓</button>
+
+        <div className="mcard__controls">
           <button
             type="button"
-            className="btn btn--danger btn--sm"
+            className="mcard__iconbtn"
+            disabled={busy || index === 0}
+            onClick={() => swap(siblings, index, index - 1, academy.modules)}
+            aria-label="Переместить модуль выше"
+            title="Выше"
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            className="mcard__iconbtn"
+            disabled={busy || index === total - 1}
+            onClick={() => swap(siblings, index, index + 1, academy.modules)}
+            aria-label="Переместить модуль ниже"
+            title="Ниже"
+          >
+            ↓
+          </button>
+          <button
+            type="button"
+            className="mcard__iconbtn mcard__iconbtn--danger"
             disabled={busy}
             onClick={() =>
               onRequestDelete({
                 title: 'Удалить модуль?',
-                message: `Модуль «${module.title}» и все входящие в него уроки будут удалены.`,
+                message: `Модуль «${module.title}» и все входящие в него уроки (${module.lessons.length}) будут удалены.`,
                 confirmLabel: 'Удалить модуль',
                 action: () => academy.modules.remove(module.id),
                 successMsg: `Модуль «${module.title}» удалён.`,
               })
             }
+            aria-label="Удалить модуль"
+            title="Удалить модуль"
           >
-            Удалить
+            <Icon name="trash" size={14} />
           </button>
         </div>
       </div>
 
-      <ul className="rows">
-        {module.lessons.map((l, i) => (
-          <li key={l.id}>
-            {editingLesson?.id === l.id ? (
-              <LessonForm lesson={l} onCancel={() => setEditingLesson(null)} onSaved={() => { setEditingLesson(null); reload(); }} />
-            ) : (
-              <div className="row">
-                <span className="row__main">
-                  {l.title}
-                  {l.is_interactive && <span className="badge badge--accent">перчатка · скоро</span>}
-                </span>
-                <div className="row__actions">
-                  <button type="button" className="btn btn--ghost btn--sm" disabled={busy || i === 0} onClick={() => swap(module.lessons, i, i - 1, academy.lessons)} aria-label="Переместить урок выше">↑</button>
-                  <button type="button" className="btn btn--ghost btn--sm" disabled={busy || i === module.lessons.length - 1} onClick={() => swap(module.lessons, i, i + 1, academy.lessons)} aria-label="Переместить урок ниже">↓</button>
-                  <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => setEditingLesson(l)}>Изменить</button>
-                  <button
-                    type="button"
-                    className="btn btn--danger btn--sm"
-                    disabled={busy}
-                    onClick={() =>
-                      onRequestDelete({
-                        title: 'Удалить урок?',
-                        message: `Урок «${l.title}» будет удалён без возможности восстановления.`,
-                        confirmLabel: 'Удалить урок',
-                        action: () => academy.lessons.remove(l.id),
-                        successMsg: `Урок «${l.title}» удалён.`,
-                      })
-                    }
-                  >
-                    Удалить
-                  </button>
-                </div>
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
+      {open && (
+        <div className="mcard__body">
+          {module.lessons.length > 0 ? (
+            <ul className="mcard__lessons">
+              {module.lessons.map((l, i) => {
+                const active = selection?.mode === 'edit' && selection.lessonId === l.id;
+                const hasVideo = Boolean(l.video_file_id || l.video_url);
+                return (
+                  <li key={l.id} className={`litem ${active ? 'is-active' : ''}`}>
+                    <button
+                      type="button"
+                      className="litem__btn"
+                      onClick={() => onSelectLesson(l.id, module.id)}
+                    >
+                      <span className="litem__num">{i + 1}</span>
+                      <span className="litem__content">
+                        <strong className="ellipsis">{l.title}</strong>
+                        <span className="litem__tags">
+                          {hasVideo && (
+                            <span className={`ltag ${l.video_file_id ? 'ltag--ok' : ''}`}>
+                              <Icon name="video" size={12} />
+                              <span>{l.video_file_id ? 'S3' : 'URL'}</span>
+                            </span>
+                          )}
+                          {l.content && (
+                            <span className="ltag">
+                              <Icon name="fileText" size={12} />
+                              <span>Текст</span>
+                            </span>
+                          )}
+                          {l.is_interactive && (
+                            <span className="ltag ltag--accent">
+                              <Icon name="glove" size={12} />
+                              <span>{l.target_gesture || 'Жест'}</span>
+                            </span>
+                          )}
+                          {!hasVideo && !l.content && <span className="ltag ltag--muted">Пустой урок</span>}
+                        </span>
+                      </span>
+                    </button>
+                    <div className="litem__order">
+                      <button
+                        type="button"
+                        className="mcard__iconbtn"
+                        disabled={busy || i === 0}
+                        onClick={() => swap(module.lessons, i, i - 1, academy.lessons)}
+                        aria-label="Переместить урок выше"
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className="mcard__iconbtn"
+                        disabled={busy || i === module.lessons.length - 1}
+                        onClick={() => swap(module.lessons, i, i + 1, academy.lessons)}
+                        aria-label="Переместить урок ниже"
+                      >
+                        ↓
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="mcard__empty">В этом модуле пока нет уроков.</p>
+          )}
 
-      {editingLesson === 'new' ? (
-        <LessonForm moduleId={module.id} onCancel={() => setEditingLesson(null)} onSaved={() => { setEditingLesson(null); reload(); }} />
-      ) : (
-        <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => setEditingLesson('new')}>
-          + Добавить урок
-        </button>
+          <button
+            type="button"
+            className={`mcard__addbtn ${isAddingHere ? 'is-active' : ''}`}
+            disabled={busy}
+            onClick={() => onCreateLesson(module.id)}
+          >
+            <Icon name="plus" size={15} />
+            <span>Добавить урок</span>
+          </button>
+        </div>
       )}
     </section>
   );
@@ -183,13 +331,48 @@ export default function StudioCourse() {
   const { courseId } = useParams();
   const toast = useToast();
   const { data, error, loading, reload } = useFetch(() => academy.tree(courseId), [courseId]);
+
+  const [tab, setTab] = useState('program'); // 'program' | 'settings' | 'media'
+  const [selection, setSelection] = useState(null); // { mode: 'edit', lessonId, moduleId } | { mode: 'new', moduleId } | null
   const [actionError, setActionError] = useState('');
   const [newModule, setNewModule] = useState('');
   const [moduleError, setModuleError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmState, setConfirmState] = useState(null);
 
-  // Выполняет действие с блокировкой повторных кликов, затем перезагружает дерево курса.
+  const stats = useMemo(() => {
+    if (!data) return { modules: 0, lessons: 0, withVideo: 0 };
+    const all = data.modules.flatMap((m) => m.lessons);
+    return {
+      modules: data.modules.length,
+      lessons: all.length,
+      withVideo: all.filter((l) => l.video_file_id || l.video_url).length,
+    };
+  }, [data]);
+
+  // Находим актуальный объект выбранного урока в свежем дереве.
+  const selectedContext = useMemo(() => {
+    if (!data || !selection) return null;
+    if (selection.mode === 'new') {
+      const mod = data.modules.find((m) => m.id === selection.moduleId);
+      return mod ? { mode: 'new', module: mod } : null;
+    }
+    for (const mod of data.modules) {
+      const lesson = mod.lessons.find((l) => l.id === selection.lessonId);
+      if (lesson) return { mode: 'edit', module: mod, lesson };
+    }
+    return null;
+  }, [data, selection]);
+
+  // При первой загрузке автоматически открываем первый урок курса, чтобы сразу было удобно работать.
+  useEffect(() => {
+    if (!data || selection) return;
+    const firstMod = data.modules.find((m) => m.lessons.length > 0);
+    if (firstMod) {
+      setSelection({ mode: 'edit', lessonId: firstMod.lessons[0].id, moduleId: firstMod.id });
+    }
+  }, [data, selection]);
+
   const run = async (fn, successMsg = '') => {
     if (busy) return;
     setBusy(true);
@@ -205,6 +388,15 @@ export default function StudioCourse() {
     }
   };
 
+  const togglePublish = () => {
+    if (!data) return;
+    const next = !data.course.is_published;
+    run(
+      () => academy.courses.update(courseId, { is_published: next }),
+      next ? 'Курс опубликован и виден студентам.' : 'Курс переведён в черновики.'
+    );
+  };
+
   const addModule = (e) => {
     e.preventDefault();
     if (!newModule.trim()) {
@@ -213,9 +405,23 @@ export default function StudioCourse() {
     }
     setModuleError('');
     run(async () => {
-      await academy.modules.create({ course_id: courseId, title: newModule.trim() });
+      const created = await academy.modules.create({ course_id: courseId, title: newModule.trim() });
       setNewModule('');
-    }, 'Модуль добавлен.');
+      setSelection({ mode: 'new', moduleId: created.id });
+    }, 'Модуль добавлен — теперь создайте первый урок.');
+  };
+
+  const requestDeleteLesson = (lesson) => {
+    setConfirmState({
+      title: 'Удалить урок?',
+      message: `Урок «${lesson.title}» будет удалён без возможности восстановления.`,
+      confirmLabel: 'Удалить урок',
+      action: async () => {
+        await academy.lessons.remove(lesson.id);
+        setSelection(null);
+      },
+      successMsg: `Урок «${lesson.title}» удалён.`,
+    });
   };
 
   const handleConfirm = async () => {
@@ -226,49 +432,178 @@ export default function StudioCourse() {
   };
 
   return (
-    <StateView loading={loading} error={error} onRetry={reload} skeleton={<div className="container page"><RowsSkeleton count={5} /></div>}>
+    <StateView
+      loading={loading}
+      error={error}
+      onRetry={reload}
+      skeleton={<div className="container page"><RowsSkeleton count={5} /></div>}
+    >
       {data && (
         <main id="main-content" className="container page">
           <Breadcrumbs items={[{ label: 'Студия', to: '/studio' }, { label: data.course.title }]} />
-          <div className="page__head">
-            <h1>{data.course.title}</h1>
-            <Link className="btn btn--ghost btn--sm" to={`/courses/${courseId}`}>Посмотреть как студент</Link>
+
+          <div className="scourse__head">
+            <div className="scourse__title">
+              <div className="scourse__badges">
+                <span className={`badge ${data.course.is_published ? 'badge--ok' : 'badge--warn'}`}>
+                  {data.course.is_published ? 'Опубликован' : 'Черновик'}
+                </span>
+                <span className="scourse__stats">
+                  {stats.modules} мод. · {stats.lessons} ур. · {stats.withVideo} с видео
+                </span>
+              </div>
+              <h1>{data.course.title}</h1>
+            </div>
+
+            <div className="scourse__actions">
+              <button
+                type="button"
+                className={`btn btn--sm ${data.course.is_published ? 'btn--ghost' : 'btn--solid'}`}
+                disabled={busy}
+                onClick={togglePublish}
+              >
+                {data.course.is_published ? 'Снять с публикации' : 'Опубликовать курс'}
+              </button>
+              <Link className="btn btn--ghost btn--sm" to={`/courses/${courseId}`}>
+                <Icon name="eye" size={16} />
+                <span>Как студент</span>
+              </Link>
+            </div>
           </div>
+
+          <div className="studio-tabs" role="tablist" aria-label="Разделы редактора курса">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'program'}
+              className={tab === 'program' ? 'is-active' : ''}
+              onClick={() => setTab('program')}
+            >
+              Программа курса
+              <span className="studio-tabs__count">{stats.lessons}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'settings'}
+              className={tab === 'settings' ? 'is-active' : ''}
+              onClick={() => setTab('settings')}
+            >
+              Настройки и обложка
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'media'}
+              className={tab === 'media' ? 'is-active' : ''}
+              onClick={() => setTab('media')}
+            >
+              Медиатека S3
+            </button>
+          </div>
+
           {actionError && <p className="alert" role="alert">{actionError}</p>}
 
-          <h2 className="h2">О курсе</h2>
-          <CourseForm course={data.course} onSaved={reload} onError={setActionError} />
+          {tab === 'program' && (
+            <div className="builder">
+              <aside className="builder__nav" aria-label="Структура курса">
+                {data.modules.map((m, i) => (
+                  <ModuleOutline
+                    key={m.id}
+                    module={m}
+                    index={i}
+                    total={data.modules.length}
+                    siblings={data.modules}
+                    selection={selection}
+                    busy={busy}
+                    run={run}
+                    onSelectLesson={(lessonId, moduleId) => setSelection({ mode: 'edit', lessonId, moduleId })}
+                    onCreateLesson={(moduleId) => setSelection({ mode: 'new', moduleId })}
+                    onRequestDelete={setConfirmState}
+                  />
+                ))}
 
-          <h2 className="h2">Модули и уроки</h2>
-          {data.modules.map((m, i) => (
-            <ModuleBlock
-              key={m.id}
-              module={m}
-              index={i}
-              total={data.modules.length}
-              siblings={data.modules}
-              busy={busy}
-              run={run}
-              reload={reload}
-              onRequestDelete={setConfirmState}
+                <form className="panel builder__addmod" onSubmit={addModule} noValidate>
+                  <Field
+                    label="Новый модуль"
+                    placeholder="Например: Базовые жесты"
+                    maxLength={200}
+                    value={newModule}
+                    error={moduleError}
+                    onChange={(e) => {
+                      setNewModule(e.target.value);
+                      if (moduleError) setModuleError('');
+                    }}
+                  />
+                  <button type="submit" className="btn btn--solid btn--sm btn--full" disabled={busy}>
+                    <Icon name="plus" size={16} />
+                    <span>Добавить модуль</span>
+                  </button>
+                </form>
+              </aside>
+
+              <div className="builder__editor">
+                {selectedContext ? (
+                  <LessonForm
+                    key={
+                      selectedContext.mode === 'edit'
+                        ? selectedContext.lesson.id
+                        : `new-${selectedContext.module.id}`
+                    }
+                    moduleId={selectedContext.module.id}
+                    moduleTitle={selectedContext.module.title}
+                    lesson={selectedContext.mode === 'edit' ? selectedContext.lesson : null}
+                    onDelete={selectedContext.mode === 'edit' ? requestDeleteLesson : undefined}
+                    onCancel={selectedContext.mode === 'new' ? () => setSelection(null) : undefined}
+                    onSaved={(saved) => {
+                      if (saved?.id) {
+                        setSelection({
+                          mode: 'edit',
+                          lessonId: saved.id,
+                          moduleId: saved.module_id || selectedContext.module.id,
+                        });
+                      }
+                      reload();
+                    }}
+                  />
+                ) : (
+                  <div className="panel builder__placeholder">
+                    <EmptyState
+                      icon="studio"
+                      title={data.modules.length ? 'Выберите урок для редактирования' : 'Начните со структуры курса'}
+                      description={
+                        data.modules.length
+                          ? 'Кликните на любой урок в списке слева или создайте новый, чтобы добавить видео из S3, конспект и фото.'
+                          : 'Добавьте первый модуль в панели слева — после этого сразу откроется редактор первого урока.'
+                      }
+                    />
+                    {data.modules.length > 0 && (
+                      <button
+                        type="button"
+                        className="btn btn--solid"
+                        onClick={() => setSelection({ mode: 'new', moduleId: data.modules[0].id })}
+                      >
+                        <Icon name="plus" size={18} />
+                        <span>Создать урок в «{data.modules[0].title}»</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {tab === 'settings' && (
+            <CourseSettings
+              course={data.course}
+              modulesCount={stats.modules}
+              lessonsCount={stats.lessons}
+              onSaved={reload}
+              onError={setActionError}
             />
-          ))}
-          <form className="inline-form" onSubmit={addModule} noValidate>
-            <Field
-              label="Новый модуль"
-              placeholder="Название модуля"
-              maxLength={200}
-              value={newModule}
-              error={moduleError}
-              onChange={(e) => {
-                setNewModule(e.target.value);
-                if (moduleError) setModuleError('');
-              }}
-            />
-            <button type="submit" className="btn btn--solid" disabled={busy}>
-              Добавить модуль
-            </button>
-          </form>
+          )}
+
+          {tab === 'media' && <StorageLibrary />}
 
           <ConfirmDialog
             open={Boolean(confirmState)}

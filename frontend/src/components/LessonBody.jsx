@@ -1,9 +1,24 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { academy } from '../api';
+import { useStorageUrl } from '../hooks/useStorageUrl';
 import { useI18n } from '../i18n';
 import GloveStatusCard from './GloveStatusCard';
 import Icon from './Icon';
 
 const SPEEDS = [0.5, 0.75, 1, 1.25];
+
+function StorageVideoEmbed({ fileId, fallbackUrl }) {
+  const { url, loading } = useStorageUrl(fileId, fallbackUrl || '');
+  if (loading && !url) {
+    return (
+      <div className="vstage">
+        <div className="vstage__frame vstage__loading">Загружаем видео…</div>
+      </div>
+    );
+  }
+  if (!url) return null;
+  return <VideoEmbed url={url} />;
+}
 
 function VideoEmbed({ url }) {
   const { t } = useI18n();
@@ -170,20 +185,52 @@ function ImageLightbox({ images, index, onChange, onClose }) {
 export default function LessonBody({ lesson }) {
   const { t } = useI18n();
   const [zoomIndex, setZoomIndex] = useState(null);
-  const images = (lesson.media || [])
+  const [resolvedMediaUrls, setResolvedMediaUrls] = useState({});
+
+  const mediaList = useMemo(() => lesson.media || [], [lesson.media]);
+
+  useEffect(() => {
+    const fileIds = mediaList.map((m) => m.file_id).filter(Boolean);
+    if (!fileIds.length) {
+      setResolvedMediaUrls({});
+      return;
+    }
+    const ctrl = new AbortController();
+    Promise.all(
+      fileIds.map((fid) =>
+        academy.storage
+          .getUrl(fid, { signal: ctrl.signal, silentAuth: true })
+          .then((res) => [fid, res?.url || ''])
+          .catch(() => [fid, ''])
+      )
+    ).then((entries) => {
+      if (!ctrl.signal.aborted) {
+        setResolvedMediaUrls(Object.fromEntries(entries));
+      }
+    });
+    return () => ctrl.abort();
+  }, [mediaList]);
+
+  const images = mediaList
     .filter((m) => m.media_type === 'image')
     .map((m, i) => ({
       id: m.id,
-      url: m.media_url,
+      url: (m.file_id && resolvedMediaUrls[m.file_id]) || m.media_url || '',
       alt: `${lesson.title} — ${t('lesson.angle', { n: i + 1 })}`,
-    }));
-  const videos = (lesson.media || []).filter((m) => m.media_type === 'video');
+    }))
+    .filter((img) => Boolean(img.url));
+
+  const videos = mediaList.filter((m) => m.media_type === 'video' && (m.file_id || m.media_url));
 
   return (
     <>
-      {lesson.video_url && <VideoEmbed url={lesson.video_url} />}
+      {(lesson.video_file_id || lesson.video_url) && (
+        <StorageVideoEmbed fileId={lesson.video_file_id} fallbackUrl={lesson.video_url} />
+      )}
       {lesson.is_interactive && <GloveStatusCard gesture={lesson.target_gesture} />}
-      {videos.map((m) => <VideoEmbed key={m.id} url={m.media_url} />)}
+      {videos.map((m) => (
+        <StorageVideoEmbed key={m.id} fileId={m.file_id} fallbackUrl={m.media_url} />
+      ))}
       {lesson.content && (
         <section className="notes" aria-labelledby="lesson-notes">
           <h2 id="lesson-notes">{t('lesson.notes')}</h2>

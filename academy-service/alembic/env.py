@@ -24,6 +24,7 @@ from src.core.config import settings
 from src.courses.model import Course
 from src.modules.model import Module
 from src.lesssons.model import Lesson, LessonMedia
+from src.storage.model import Storage
 
 config.set_main_option("sqlalchemy.url", str(settings.ACADEMY_DATABASE_URL))
 

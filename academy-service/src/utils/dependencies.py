@@ -1,9 +1,9 @@
+from uuid import UUID
+from typing import Annotated
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Annotated
-from uuid import UUID
 
-from fastapi import Cookie, Depends, HTTPException, status
+from fastapi import Cookie, Depends, HTTPException, status, Request
 
 from src.core.base import AsyncSessionDep
 
@@ -19,14 +19,23 @@ from src.lesssons.service import LessonService
 from src.utils import jwt as jwt_utils
 from src.utils.enums.user_enum import UserRole
 
+from src.storage.repo import StorageRepo
+from src.storage.service import StorageService
+
 
 class ServicesContainer:
-    def __init__(self, session: AsyncSessionDep):
+    def __init__(self, session: AsyncSessionDep, request: Request):
         self._session = session
+        self._request = request
+
+    @cached_property
+    def storage(self) -> StorageService:
+        s3_client = getattr(self._request.app.state, "s3_client", None)
+        return StorageService(StorageRepo(self._session), s3_client)
 
     @cached_property
     def course(self) -> CourseService:
-        return CourseService(CourseRepo(self._session))
+        return CourseService(CourseRepo(self._session), self.storage)
 
     @cached_property
     def module(self) -> ModuleService:
@@ -34,7 +43,7 @@ class ServicesContainer:
 
     @cached_property
     def lesson(self) -> LessonService:
-        return LessonService(LessonRepo(self._session), self.module)
+        return LessonService(LessonRepo(self._session), self.module, self.storage)
 
 
 ServiceDep = Annotated[ServicesContainer, Depends(ServicesContainer)]
@@ -104,5 +113,4 @@ def require_roles(*roles: UserRole):
     return checker
 
 
-# Use as: @router.post("", dependencies=[StaffOnly])
 StaffOnly = Depends(require_roles(UserRole.INSTRUCTOR, UserRole.ADMIN))

@@ -33,6 +33,12 @@ class Lesson(Base):
         Text,
         nullable=True,
     )
+    video_file_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("storage.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     video_url: Mapped[Optional[str]] = mapped_column(
         String(512),
         nullable=True,
@@ -85,9 +91,15 @@ class LessonMedia(Base):
         default="image",
         nullable=False,
     )
-    media_url: Mapped[str] = mapped_column(
+    file_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("storage.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    media_url: Mapped[Optional[str]] = mapped_column(
         String(512),
-        nullable=False,
+        nullable=True,
     )
 
     lesson: Mapped["Lesson"] = relationship(
