@@ -72,6 +72,16 @@ class User(Base):
         default=False,
         nullable=False,
     )
+    totp_secret: Mapped[Optional[str]] = mapped_column(
+        String(64),
+        nullable=True,
+    )
+    totp_enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default="false",
+        nullable=False,
+    )
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

@@ -9,13 +9,15 @@ from src.gemini.router import router as gemini_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    client = genai.Client(api_key=settings.GEMINI_API_KEY)
+    api_key = (settings.GEMINI_API_KEY or "").strip()
+    client = genai.Client(api_key=api_key) if api_key and not api_key.startswith("CHANGE_ME") else None
     app.state.genai_client = client
     app.state.gemini_service = GeminiService(client=client, model=settings.GEMINI_MODEL)
 
     yield
-    
-    await client.aio.aclose()
+
+    if client is not None:
+        await client.aio.aclose()
 
 app = FastAPI(lifespan=lifespan)
 

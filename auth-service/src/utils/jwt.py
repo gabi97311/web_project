@@ -18,12 +18,20 @@ TOKEN_TYPE_CLAIM: str = "type"
 
 
 
+def _get_private_key() -> str:
+    return settings.auth_jwt.private_key_path.read_text()
+
+
+def _get_public_key() -> str:
+    return settings.auth_jwt.public_key_path.read_text()
+
+
 def encode_jwt(
     payload: dict,
-    private_key: str = settings.auth_jwt.private_key_path.read_text(),
+    private_key: str | None = None,
     algorithm: str = settings.auth_jwt.algorithm,
     expire_min: int = settings.auth_jwt.access_token_expire_mins,
-    expire_timedelta: datetime | None = None,
+    expire_timedelta: timedelta | None = None,
 ):
     to_encode = payload.copy()
     now = datetime.now(timezone.utc)
@@ -34,17 +42,18 @@ def encode_jwt(
         expire = now + timedelta(minutes=expire_min)
 
     to_encode.update({"exp": expire, "iat": now})
+    key = private_key if private_key is not None else _get_private_key()
 
-    return jwt.encode(to_encode, private_key, algorithm=algorithm)
+    return jwt.encode(to_encode, key, algorithm=algorithm)
 
 
 def decode_jwt(
-    token,
-    public_key=settings.auth_jwt.public_key_path.read_text(),
-    algorithm=settings.auth_jwt.algorithm,
-):
-
-    return jwt.decode(token, public_key, algorithms=[algorithm])
+    token: str,
+    public_key: str | None = None,
+    algorithm: str = settings.auth_jwt.algorithm,
+) -> dict[str, Any]:
+    key = public_key if public_key is not None else _get_public_key()
+    return jwt.decode(token, key, algorithms=[algorithm])
 
 
 def create_access_token(

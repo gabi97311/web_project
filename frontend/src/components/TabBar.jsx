@@ -3,16 +3,16 @@ import { useAuth } from '../AuthContext';
 import { useI18n } from '../i18n';
 import { openAssistant } from './chat/assistantBus';
 import Icon from './Icon';
-import { workspaceItems } from './nav';
+import { mobileTabItems } from './nav';
 
-/** Нижний таб-бар для авторизованных на телефонах (≤ 760px): скрыт в /learn/*, где работает своя thumb-панель урока. */
+/** Нижний таб-бар для авторизованных на телефонах (≤ 760px): ровно 5 вкладок (Студия/Пользователи доступны в меню профиля). */
 export default function TabBar() {
   const { user } = useAuth();
   const { t } = useI18n();
   const { pathname } = useLocation();
   if (!user || pathname.startsWith('/learn')) return null;
 
-  const items = workspaceItems(user);
+  const items = mobileTabItems();
   const profileActive = pathname.startsWith('/profile');
 
   return (

@@ -97,7 +97,10 @@ export default function CourseCard({ course, stats, pct, to = `/courses/${course
         </span>
       </div>
       <div className="lcard__body">
-        <p className="lcard__stats">{statsLabel}</p>
+        <div className="lcard__meta-row">
+          <span className="lcard__cat">{t(`categories.${course.category || 'basics'}`)}</span>
+          <p className="lcard__stats">{statsLabel}</p>
+        </div>
         <span className="lcard__cta">
           {hasProgress && pct > 0 ? t('courses.continueCourse') : t('courses.openCourse')}
         </span>

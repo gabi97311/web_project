@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import Icon from './Icon';
 
 /**
@@ -16,6 +17,8 @@ export default function ConfirmDialog({
   onCancel,
 }) {
   const cancelRef = useRef(null);
+  const dialogRef = useRef(null);
+  useDialogFocus(open, dialogRef);
 
   useEffect(() => {
     if (!open) return;
@@ -38,6 +41,7 @@ export default function ConfirmDialog({
       }}
     >
       <div
+        ref={dialogRef}
         className="modal"
         role="alertdialog"
         aria-modal="true"

@@ -21,6 +21,19 @@ class InvalidCredentialsException(DomainError):
 class DomainValidationError(DomainError):
     pass
 
+class ForbiddenError(DomainError):
+    pass
+
+class AccountInactiveError(DomainError):
+    pass
+
+class RateLimitExceededError(DomainError):
+    def __init__(self, retry_after: int, detail: str | None = None):
+        self.retry_after = max(1, int(retry_after))
+        super().__init__(
+            detail or f"Too many failed login attempts. Try again in {self.retry_after} seconds."
+        )
+
 class InfrastructureError(AppError):
     """Base infrastructure and external service exception."""
     pass

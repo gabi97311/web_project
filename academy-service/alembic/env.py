@@ -25,6 +25,10 @@ from src.courses.model import Course
 from src.modules.model import Module
 from src.lesssons.model import Lesson, LessonMedia
 from src.storage.model import Storage
+from src.progress.model import LessonProgress
+from src.applications.model import Application
+from src.bookings.model import PracticeSlot, SlotBooking
+from src.activity.model import ActivityLog
 
 config.set_main_option("sqlalchemy.url", str(settings.ACADEMY_DATABASE_URL))
 

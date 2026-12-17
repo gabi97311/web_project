@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     cors_origins: list = [
         'http://localhost:3000',
         'http://127.0.0.1:3000',
+        'http://localhost:3200',
+        'http://127.0.0.1:3200',
         'https://intended-del-sees-terminal.trycloudflare.com',
     ]
     
@@ -23,7 +25,12 @@ class Settings(BaseSettings):
 
     # Gemini
     GEMINI_API_KEY: str
-    GEMINI_MODEL: str
+    GEMINI_MODEL: str = "gemini-2.5-flash"
+    AI_TIMEOUT_SEC: float = 20.0
+    AI_SIMULATE_UNAVAILABLE: bool = False
+
+    # Internal Academy API URL for live RAG course & slot indexing
+    ACADEMY_API_URL: str = "http://academy-service:8001"
     
     static_dir: str = 'static'
     debug: bool = True

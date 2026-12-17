@@ -3,8 +3,8 @@ import { Link, Navigate, useParams } from 'react-router-dom';
 import { academy } from '../api';
 import { useAuth } from '../AuthContext';
 import { useFetch } from '../hooks/useFetch';
+import { useProgress } from '../hooks/useProgress';
 import { useI18n } from '../i18n';
-import { getDone, setLessonDone } from '../progress';
 import Breadcrumbs from '../components/Breadcrumbs';
 import Icon, { PlayIcon } from '../components/Icon';
 import LessonBody from '../components/LessonBody';
@@ -136,12 +136,11 @@ function LessonRail({ courseId, all, lessonId, done, pct }) {
 
 export default function Lesson() {
   const { courseId, lessonId } = useParams();
-  const { user } = useAuth();
   const { t } = useI18n();
   const toast = useToast();
-  const userKey = user.id ?? user.username;
 
-  const [done, setDone] = useState(() => getDone(userKey));
+  const { done, setLessonDone } = useProgress();
+  const [savingProgress, setSavingProgress] = useState(false);
   const [justDone, setJustDone] = useState(false); // отметили только что — показываем более заметное подтверждение
   const actionRef = useRef(null);
   const refocus = useRef(false);
@@ -177,14 +176,24 @@ export default function Lesson() {
   const next = idx >= 0 && idx < all.length - 1 ? all[idx + 1] : null;
   const moduleIndex = tree.data ? tree.data.modules.findIndex((m) => m.lessons.some((l) => l.id === lessonId)) : -1;
 
-  const toggleDone = () => {
+  const toggleDone = async () => {
+    if (savingProgress || !lessonId) return;
     const nextState = !isDone;
+    setSavingProgress(true);
     refocus.current = true;
-    setLessonDone(userKey, lessonId, nextState);
-    setDone(getDone(userKey));
-    setJustDone(nextState);
-    if (nextState) toast.success(t('lesson.toastDone'));
-    else toast.info(t('lesson.toastUndone'));
+    try {
+      await setLessonDone(lessonId, nextState, {
+        courseId,
+        courseCategory: tree.data?.course?.category || 'basics',
+      });
+      setJustDone(nextState);
+      if (nextState) toast.success(t('lesson.toastDone'));
+      else toast.info(t('lesson.toastUndone'));
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSavingProgress(false);
+    }
   };
 
   const doneCount = all.filter((l) => done.has(l.id)).length;

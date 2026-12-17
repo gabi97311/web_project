@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useI18n } from '../../i18n';
 import { useToast } from '../ToastContext';
 import ChatRich from './ChatRich';
@@ -7,8 +7,9 @@ import Icon, { Fingers } from './icons';
 
 const NEAR_BOTTOM = 80;
 
-export default function ChatMessageList({ messages, busy, open, onSuggest, onRetry }) {
+export default function ChatMessageList({ messages, busy, open, onSuggest, onRetry, onNavigateClose }) {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const { t } = useI18n();
   const toast = useToast();
   const scrollRef = useRef(null);
@@ -23,14 +24,11 @@ export default function ChatMessageList({ messages, busy, open, onSuggest, onRet
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
   };
 
-  // Автопрокрутка: если пользователь читает историю выше — не дёргаем его,
-  // но на собственное сообщение всегда прокручиваем вниз.
   useLayoutEffect(() => {
     const last = messages[messages.length - 1];
     if (stickRef.current || last?.role === 'user') toBottom(true);
   }, [messages, busy]);
 
-  // При открытии окна — сразу вниз, без анимации.
   useEffect(() => {
     if (open) {
       stickRef.current = true;
@@ -51,6 +49,14 @@ export default function ChatMessageList({ messages, busy, open, onSuggest, onRet
       setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1600);
     } catch {
       toast.error('Не удалось скопировать ответ.');
+    }
+  };
+
+  const handleNavigate = (path) => {
+    if (!path || !path.startsWith('/')) return;
+    navigate(path);
+    if (typeof window !== 'undefined' && window.innerWidth <= 760) {
+      onNavigateClose?.();
     }
   };
 
@@ -82,12 +88,78 @@ export default function ChatMessageList({ messages, busy, open, onSuggest, onRet
       ) : (
         messages.map((m, i) => {
           const msgId = m.id ?? i;
+          const isModel = m.role === 'model';
+          const navItems = Array.isArray(m.navigation) ? m.navigation : [];
+          const sources = Array.isArray(m.sources) ? m.sources : [];
+
           return (
             <div key={msgId} className={`qc-row qc-row--${m.role} ${m.error ? 'is-error' : ''}`}>
-              {m.role === 'model' && <span className="qc-ava" aria-hidden="true">Q</span>}
+              {isModel && <span className="qc-ava" aria-hidden="true">AI</span>}
               <div className="qc-bubble">
+                {isModel && !m.error && (
+                  <div className="qc-meta">
+                    <span className={`qc-aibadge ${m.service_degraded ? 'is-fallback' : ''}`}>
+                      {m.service_degraded ? t('chat.fallbackBadge') : t('chat.aiBadge')}
+                    </span>
+                    {m.pii_redacted && (
+                      <span className="qc-pii" title={t('chat.piiNotice')}>
+                        {t('chat.piiBadge')}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {isModel && !m.error && m.notice && (m.service_degraded || m.insufficient_data) && (
+                  <p className={`qc-notice ${m.service_degraded ? 'is-warn' : ''}`} role="status">
+                    {m.notice}
+                  </p>
+                )}
+
                 {m.role === 'user' || m.error ? <p>{m.content}</p> : <ChatRich text={m.content} />}
-                {m.role === 'model' && !m.error && (
+
+                {isModel && !m.error && navItems.length > 0 && (
+                  <div className="qc-navs" aria-label={t('chat.navLabel')}>
+                    <span className="qc-navs__label">{t('chat.navLabel')}:</span>
+                    <div className="qc-navs__list">
+                      {navItems.map((nav) => (
+                        <button
+                          key={`${nav.path}-${nav.label}`}
+                          type="button"
+                          className="qc-navbtn"
+                          title={nav.description}
+                          onClick={() => handleNavigate(nav.path)}
+                        >
+                          <span>{nav.label}</span>
+                          <span aria-hidden="true">→</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {isModel && !m.error && sources.length > 0 && (
+                  <details className="qc-sources">
+                    <summary>
+                      {t('chat.sourcesLabel')} ({sources.length})
+                    </summary>
+                    <ul>
+                      {sources.map((src) => (
+                        <li key={src.id}>
+                          <button
+                            type="button"
+                            className="qc-source-link"
+                            onClick={() => handleNavigate(src.route)}
+                          >
+                            <strong>{src.title}</strong>
+                          </button>
+                          <span>{src.snippet}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+
+                {isModel && !m.error && (
                   <button
                     type="button"
                     className="qc-msgcopy"
@@ -111,7 +183,7 @@ export default function ChatMessageList({ messages, busy, open, onSuggest, onRet
 
       {busy && (
         <div className="qc-row qc-row--model">
-          <span className="qc-ava" aria-hidden="true">Q</span>
+          <span className="qc-ava" aria-hidden="true">AI</span>
           <div className="qc-bubble qc-typing" role="status">
             <Fingers busy />
             <span>{t('chat.typingText')}</span>

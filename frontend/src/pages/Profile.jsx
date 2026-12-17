@@ -1,11 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { onTabListKeyDown } from '../a11yKeys';
 import { useAuth } from '../AuthContext';
+import { useProgress } from '../hooks/useProgress';
 import { useI18n } from '../i18n';
-import { getProgress } from '../progress';
 import { initials } from '../components/nav';
+import Field from '../components/Field';
 import Icon from '../components/Icon';
+import SecurityTab from '../components/SecurityTab';
 import { ActivityCalendar, LevelCard } from '../components/Sidebar';
+import { useToast } from '../components/ToastContext';
 import VerifyCodeForm from '../components/VerifyCodeForm';
 
 function formatDate(value, locale) {
@@ -13,6 +17,121 @@ function formatDate(value, locale) {
   return Number.isNaN(d.getTime())
     ? '—'
     : new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'short' }).format(d);
+}
+
+function EditProfileTab({ user, updateProfile, onSaved }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const [values, setValues] = useState({
+    username: user.username || '',
+    first_name: user.first_name || '',
+    last_name: user.last_name || '',
+    avatar_url: user.avatar_url || '',
+  });
+  const [errors, setErrors] = useState({});
+  const [formError, setFormError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setValues({
+      username: user.username || '',
+      first_name: user.first_name || '',
+      last_name: user.last_name || '',
+      avatar_url: user.avatar_url || '',
+    });
+  }, [user.username, user.first_name, user.last_name, user.avatar_url]);
+
+  const onChange = (e) => {
+    const { name, value } = e.target;
+    setValues((prev) => ({ ...prev, [name]: value }));
+    setErrors((prev) => ({ ...prev, [name]: undefined }));
+    setFormError('');
+  };
+
+  const onSubmit = async (e) => {
+    e.preventDefault();
+    const nextErrors = {};
+    const trimmedUsername = values.username.trim();
+    const trimmedAvatar = values.avatar_url.trim();
+
+    if (trimmedUsername.length < 3 || trimmedUsername.length > 50) {
+      nextErrors.username = t('profile.errUsername');
+    }
+    if (trimmedAvatar && !/^https?:\/\//i.test(trimmedAvatar)) {
+      nextErrors.avatar_url = t('profile.errAvatarUrl');
+    }
+
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
+
+    setSaving(true);
+    setFormError('');
+    try {
+      await updateProfile({
+        username: trimmedUsername,
+        first_name: values.first_name.trim(),
+        last_name: values.last_name.trim(),
+        avatar_url: trimmedAvatar,
+      });
+      toast.ok(t('profile.savedToast'));
+      onSaved?.();
+    } catch (err) {
+      if (err.fields && Object.keys(err.fields).length) setErrors(err.fields);
+      setFormError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form className="profile-edit" onSubmit={onSubmit} noValidate>
+      {formError && <p className="alert" role="alert">{formError}</p>}
+      <Field
+        label={t('auth.username')}
+        name="username"
+        autoComplete="username"
+        value={values.username}
+        onChange={onChange}
+        error={errors.username}
+        hint={t('auth.usernameHint')}
+      />
+      <div className="profile-edit__row">
+        <Field
+          label={t('profile.firstName')}
+          name="first_name"
+          autoComplete="given-name"
+          optional
+          value={values.first_name}
+          onChange={onChange}
+          error={errors.first_name}
+        />
+        <Field
+          label={t('profile.lastName')}
+          name="last_name"
+          autoComplete="family-name"
+          optional
+          value={values.last_name}
+          onChange={onChange}
+          error={errors.last_name}
+        />
+      </div>
+      <Field
+        label={t('profile.avatarUrl')}
+        name="avatar_url"
+        type="url"
+        optional
+        value={values.avatar_url}
+        onChange={onChange}
+        error={errors.avatar_url}
+        hint={t('profile.avatarHint')}
+      />
+      <div className="profile-edit__actions">
+        <button type="submit" className="btn btn--solid" disabled={saving}>
+          {saving ? t('profile.saving') : t('profile.saveBtn')}
+        </button>
+      </div>
+    </form>
+  );
 }
 
 function EmailTab({ user, refreshUser }) {
@@ -46,16 +165,21 @@ function EmailTab({ user, refreshUser }) {
 }
 
 export default function Profile() {
-  const { user, refreshUser } = useAuth();
+  const { user, refreshUser, updateProfile } = useAuth();
   const { t, locale } = useI18n();
   const [imgFailed, setImgFailed] = useState(false);
   const [params, setParams] = useSearchParams();
-  const tab = params.get('tab') === 'email' ? 'email' : 'info';
-  const selectTab = (next) => setParams(next === 'email' ? { tab: 'email' } : {}, { replace: true });
+  const rawTab = params.get('tab');
+  const tab = ['edit', 'security', 'email'].includes(rawTab) ? rawTab : 'info';
+  const selectTab = (next) => setParams(next === 'info' ? {} : { tab: next }, { replace: true });
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [user.avatar_url]);
 
   const fullName = [user.first_name, user.last_name].filter(Boolean).join(' ');
-  const progress = getProgress(user.id ?? user.username);
-  const lessonsDone = Object.keys(progress).length;
+  const { progress, done } = useProgress();
+  const lessonsDone = done.size;
 
   return (
     <main id="main-content" className="container profile-grid">
@@ -76,11 +200,17 @@ export default function Profile() {
           <span className="badge">{t(`roles.${user.role}`) || user.role}</span>
         </div>
 
-        <div className="ptabs" role="tablist" aria-label={t('nav.profile')}>
+        <div
+          className="ptabs"
+          role="tablist"
+          aria-label={t('nav.profile')}
+          onKeyDown={(e) => onTabListKeyDown(e, ['info', 'edit', 'security', 'email'], tab, selectTab)}
+        >
           <button
             type="button"
             role="tab"
             id="tab-info"
+            tabIndex={tab === 'info' ? 0 : -1}
             aria-selected={tab === 'info'}
             aria-controls="panel-info"
             onClick={() => selectTab('info')}
@@ -90,7 +220,30 @@ export default function Profile() {
           <button
             type="button"
             role="tab"
+            id="tab-edit"
+            tabIndex={tab === 'edit' ? 0 : -1}
+            aria-selected={tab === 'edit'}
+            aria-controls="panel-edit"
+            onClick={() => selectTab('edit')}
+          >
+            {t('profile.tabEdit')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-security"
+            tabIndex={tab === 'security' ? 0 : -1}
+            aria-selected={tab === 'security'}
+            aria-controls="panel-security"
+            onClick={() => selectTab('security')}
+          >
+            {t('profile.tabSecurity')}
+          </button>
+          <button
+            type="button"
+            role="tab"
             id="tab-email"
+            tabIndex={tab === 'email' ? 0 : -1}
             aria-selected={tab === 'email'}
             aria-controls="panel-email"
             onClick={() => selectTab('email')}
@@ -100,7 +253,7 @@ export default function Profile() {
           </button>
         </div>
 
-        {tab === 'info' ? (
+        {tab === 'info' && (
           <div role="tabpanel" id="panel-info" aria-labelledby="tab-info">
             <dl className="facts">
               <div><dt>{t('profile.email')}</dt><dd>{user.email}</dd></div>
@@ -122,7 +275,25 @@ export default function Profile() {
               <div><dt>{t('profile.updated')}</dt><dd>{formatDate(user.updated_at, locale)}</dd></div>
             </dl>
           </div>
-        ) : (
+        )}
+
+        {tab === 'edit' && (
+          <div className="profile__panel" role="tabpanel" id="panel-edit" aria-labelledby="tab-edit">
+            <EditProfileTab
+              user={user}
+              updateProfile={updateProfile}
+              onSaved={() => selectTab('info')}
+            />
+          </div>
+        )}
+
+        {tab === 'security' && (
+          <div className="profile__panel" role="tabpanel" id="panel-security" aria-labelledby="tab-security">
+            <SecurityTab refreshUser={refreshUser} />
+          </div>
+        )}
+
+        {tab === 'email' && (
           <div className="profile__panel" role="tabpanel" id="panel-email" aria-labelledby="tab-email">
             <EmailTab user={user} refreshUser={refreshUser} />
           </div>

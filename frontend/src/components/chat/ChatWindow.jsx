@@ -82,7 +82,14 @@ export default function ChatWindow({ id, open, chat, onClose }) {
         aria-labelledby={`${id}-tab-chat`}
         hidden={tab !== 'chat'}
       >
-        <ChatMessageList messages={messages} busy={busy} open={open && tab === 'chat'} onSuggest={send} onRetry={retry} />
+        <ChatMessageList
+          messages={messages}
+          busy={busy}
+          open={open && tab === 'chat'}
+          onSuggest={send}
+          onRetry={retry}
+          onNavigateClose={onClose}
+        />
         <ChatInput ref={inputRef} busy={busy} onSend={send} />
       </div>
 

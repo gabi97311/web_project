@@ -1,17 +1,19 @@
 from typing import Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, File, Form, Query, UploadFile, status
 
+from src.activity.service import snapshot_lesson
 from src.lesssons.scheme import (
     LessonCreate,
     LessonDetailResponse,
+    LessonImportReport,
     LessonMediaCreate,
     LessonMediaResponse,
     LessonResponse,
     LessonUpdate,
 )
-from src.utils.dependencies import ServiceDep, StaffOnly
+from src.utils.dependencies import ServiceDep, StaffOnly, StaffUserDep
 
 router = APIRouter(prefix="/lessons", tags=["Lessons"])
 
@@ -21,13 +23,23 @@ router = APIRouter(prefix="/lessons", tags=["Lessons"])
     response_model=LessonResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create a new lesson in a module",
-    dependencies=[StaffOnly],
 )
 async def create(
     service: ServiceDep,
     create_data: LessonCreate,
+    staff_user: StaffUserDep,
 ):
-    return await service.lesson.create(create_data)
+    lesson = await service.lesson.create(create_data)
+    await service.activity.record(
+        actor_id=staff_user.id,
+        actor_role=staff_user.role.value,
+        entity_type="lesson",
+        entity_id=lesson.id,
+        entity_title=lesson.title,
+        action="create",
+        after_data=snapshot_lesson(lesson),
+    )
+    return lesson
 
 
 @router.get(
@@ -43,6 +55,26 @@ async def get_all(
     module_id: Optional[UUID] = Query(None, description="Filter by module"),
 ):
     return await service.lesson.get_all(skip=skip, limit=limit, module_id=module_id)
+
+
+@router.post(
+    "/import",
+    response_model=LessonImportReport,
+    status_code=status.HTTP_200_OK,
+    summary="Bulk import lessons into a module from a CSV file with row-level validation",
+    dependencies=[StaffOnly],
+)
+async def import_lessons_csv(
+    service: ServiceDep,
+    module_id: UUID = Form(...),
+    file: UploadFile = File(...),
+):
+    raw_bytes = await file.read()
+    return await service.lesson.import_from_csv(
+        module_id=module_id,
+        filename=file.filename or "",
+        raw_bytes=raw_bytes,
+    )
 
 
 @router.get(
@@ -63,14 +95,27 @@ async def get_by_id(
     response_model=LessonResponse,
     status_code=status.HTTP_200_OK,
     summary="Update lesson",
-    dependencies=[StaffOnly],
 )
 async def update(
     lesson_id: UUID,
     update_data: LessonUpdate,
     service: ServiceDep,
+    staff_user: StaffUserDep,
 ):
-    return await service.lesson.update(lesson_id, update_data)
+    existing = await service.lesson.get_by_id(lesson_id)
+    before = snapshot_lesson(existing)
+    updated = await service.lesson.update(lesson_id, update_data)
+    await service.activity.record(
+        actor_id=staff_user.id,
+        actor_role=staff_user.role.value,
+        entity_type="lesson",
+        entity_id=updated.id,
+        entity_title=updated.title,
+        action="update",
+        before_data=before,
+        after_data=snapshot_lesson(updated),
+    )
+    return updated
 
 
 @router.delete(

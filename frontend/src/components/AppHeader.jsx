@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../AuthContext';
-import { APP_NAME, HOME_AUTH } from '../config';
+import { ADMIN_ROLES, APP_NAME, HOME_AUTH, STAFF_ROLES } from '../config';
 import { useI18n } from '../i18n';
 import { openAssistant } from './chat/assistantBus';
 import { useToast } from './ToastContext';
@@ -59,6 +59,13 @@ function UserMenu({ user, onLogout }) {
           <small>{t(`roles.${user.role}`) || user.role}</small>
         </p>
         <Link to="/profile"><Icon name="user" size={16} /> {t('nav.profile')}</Link>
+        <Link to="/profile?tab=security"><Icon name="shield" size={16} /> {t('profile.tabSecurity')}</Link>
+        {STAFF_ROLES.includes(user.role) && (
+          <Link to="/studio"><Icon name="studio" size={16} /> {t('nav.studio')}</Link>
+        )}
+        {ADMIN_ROLES.includes(user.role) && (
+          <Link to="/admin/users"><Icon name="shield" size={16} /> {t('nav.admin')}</Link>
+        )}
         <Link to="/about"><Icon name="info" size={16} /> {t('nav.about')}</Link>
         <button type="button" onClick={onLogout}><Icon name="logout" size={16} /> {t('nav.logout')}</button>
       </div>

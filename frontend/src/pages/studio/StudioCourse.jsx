@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { onTabListKeyDown } from '../../a11yKeys';
 import { academy } from '../../api';
 import { useFetch } from '../../hooks/useFetch';
+import { COURSE_CATEGORIES } from '../../hooks/useProgress';
+import { useI18n } from '../../i18n';
 import { validateOptionalUrl } from '../../validation';
 import Breadcrumbs from '../../components/Breadcrumbs';
 import Checkbox from '../../components/Checkbox';
@@ -13,17 +16,21 @@ import { EmptyState, RowsSkeleton } from '../../components/Skeleton';
 import StateView from '../../components/StateView';
 import { useToast } from '../../components/ToastContext';
 import FileUploader from './FileUploader';
+import LessonCsvImport from './LessonCsvImport';
 import LessonForm from './LessonForm';
 import StorageLibrary from './StorageLibrary';
 
 function CourseSettings({ course, modulesCount, lessonsCount, onSaved, onError }) {
   const toast = useToast();
+  const { t } = useI18n();
   const [v, setV] = useState({
     title: course.title,
     description: course.description ?? '',
+    category: course.category || 'basics',
     cover_file_id: course.cover_file_id ?? null,
     cover_url: course.cover_url ?? '',
     is_published: course.is_published,
+    is_archived: Boolean(course.is_archived),
   });
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
@@ -32,9 +39,11 @@ function CourseSettings({ course, modulesCount, lessonsCount, onSaved, onError }
     setV({
       title: course.title,
       description: course.description ?? '',
+      category: course.category || 'basics',
       cover_file_id: course.cover_file_id ?? null,
       cover_url: course.cover_url ?? '',
       is_published: course.is_published,
+      is_archived: Boolean(course.is_archived),
     });
   }, [course]);
 
@@ -57,9 +66,11 @@ function CourseSettings({ course, modulesCount, lessonsCount, onSaved, onError }
       await academy.courses.update(course.id, {
         title: v.title.trim(),
         description: v.description.trim() || null,
+        category: v.category || 'basics',
         cover_file_id: v.cover_file_id || null,
         cover_url: v.cover_file_id ? null : v.cover_url.trim() || null,
-        is_published: v.is_published,
+        is_published: v.is_archived ? false : v.is_published,
+        is_archived: v.is_archived,
       });
       onError('');
       toast.success('Настройки курса сохранены.');
@@ -83,6 +94,21 @@ function CourseSettings({ course, modulesCount, lessonsCount, onSaved, onError }
     <div className="csettings">
       <form className="panel csettings__form" onSubmit={submit} noValidate>
         <Field label="Название курса" value={v.title} onChange={set('title')} maxLength={200} error={errors.title} />
+        <div className="field">
+          <label htmlFor="course-settings-category">{t('courses.categoryLabel')}</label>
+          <select
+            id="course-settings-category"
+            className="select-input"
+            value={v.category}
+            onChange={set('category')}
+          >
+            {COURSE_CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                {t(`categories.${cat}`)}
+              </option>
+            ))}
+          </select>
+        </div>
         <Field
           label="Описание"
           multiline
@@ -108,7 +134,23 @@ function CourseSettings({ course, modulesCount, lessonsCount, onSaved, onError }
         />
         {errors.cover_url && <p className="field__err" role="alert">{errors.cover_url}</p>}
 
-        <Checkbox label="Опубликован (виден студентам в каталоге)" checked={v.is_published} onChange={set('is_published')} />
+        <Checkbox
+          label="Опубликован (виден студентам в каталоге)"
+          checked={v.is_archived ? false : v.is_published}
+          disabled={v.is_archived}
+          onChange={set('is_published')}
+        />
+        <Checkbox
+          label="Архивирован (скрыт из каталога студентов)"
+          checked={v.is_archived}
+          onChange={(e) =>
+            setV((s) => ({
+              ...s,
+              is_archived: e.target.checked,
+              is_published: e.target.checked ? false : s.is_published,
+            }))
+          }
+        />
 
         <div className="lform__actions">
           <button type="submit" className="btn btn--solid" disabled={busy}>
@@ -471,10 +513,16 @@ export default function StudioCourse() {
             </div>
           </div>
 
-          <div className="studio-tabs" role="tablist" aria-label="Разделы редактора курса">
+          <div
+            className="studio-tabs"
+            role="tablist"
+            aria-label="Разделы редактора курса"
+            onKeyDown={(e) => onTabListKeyDown(e, ['program', 'settings', 'media', 'import'], tab, setTab)}
+          >
             <button
               type="button"
               role="tab"
+              tabIndex={tab === 'program' ? 0 : -1}
               aria-selected={tab === 'program'}
               className={tab === 'program' ? 'is-active' : ''}
               onClick={() => setTab('program')}
@@ -485,6 +533,7 @@ export default function StudioCourse() {
             <button
               type="button"
               role="tab"
+              tabIndex={tab === 'settings' ? 0 : -1}
               aria-selected={tab === 'settings'}
               className={tab === 'settings' ? 'is-active' : ''}
               onClick={() => setTab('settings')}
@@ -494,11 +543,22 @@ export default function StudioCourse() {
             <button
               type="button"
               role="tab"
+              tabIndex={tab === 'media' ? 0 : -1}
               aria-selected={tab === 'media'}
               className={tab === 'media' ? 'is-active' : ''}
               onClick={() => setTab('media')}
             >
               Медиатека S3
+            </button>
+            <button
+              type="button"
+              role="tab"
+              tabIndex={tab === 'import' ? 0 : -1}
+              aria-selected={tab === 'import'}
+              className={tab === 'import' ? 'is-active' : ''}
+              onClick={() => setTab('import')}
+            >
+              Импорт CSV
             </button>
           </div>
 
@@ -604,6 +664,7 @@ export default function StudioCourse() {
           )}
 
           {tab === 'media' && <StorageLibrary />}
+          {tab === 'import' && <LessonCsvImport modules={data.modules} onImported={reload} />}
 
           <ConfirmDialog
             open={Boolean(confirmState)}

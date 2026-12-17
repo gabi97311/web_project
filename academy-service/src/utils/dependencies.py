@@ -16,6 +16,20 @@ from src.modules.service import ModuleService
 from src.lesssons.repo import LessonRepo
 from src.lesssons.service import LessonService
 
+from src.progress.repo import ProgressRepo
+from src.progress.service import ProgressService
+
+from src.applications.repo import ApplicationRepo
+from src.applications.service import ApplicationService
+
+from src.bookings.repo import BookingRepo
+from src.bookings.service import BookingService
+
+from src.activity.repo import ActivityRepo
+from src.activity.service import ActivityService
+
+from src.analytics.service import AnalyticsService
+
 from src.utils import jwt as jwt_utils
 from src.utils.enums.user_enum import UserRole
 
@@ -44,6 +58,26 @@ class ServicesContainer:
     @cached_property
     def lesson(self) -> LessonService:
         return LessonService(LessonRepo(self._session), self.module, self.storage)
+
+    @cached_property
+    def progress(self) -> ProgressService:
+        return ProgressService(ProgressRepo(self._session), self.lesson, self.course)
+
+    @cached_property
+    def application(self) -> ApplicationService:
+        return ApplicationService(ApplicationRepo(self._session), self.course)
+
+    @cached_property
+    def booking(self) -> BookingService:
+        return BookingService(BookingRepo(self._session), self.course)
+
+    @cached_property
+    def activity(self) -> ActivityService:
+        return ActivityService(ActivityRepo(self._session), self._session)
+
+    @cached_property
+    def analytics(self) -> AnalyticsService:
+        return AnalyticsService(self._session)
 
 
 ServiceDep = Annotated[ServicesContainer, Depends(ServicesContainer)]
@@ -114,3 +148,4 @@ def require_roles(*roles: UserRole):
 
 
 StaffOnly = Depends(require_roles(UserRole.INSTRUCTOR, UserRole.ADMIN))
+StaffUserDep = Annotated[CurrentUser, StaffOnly]

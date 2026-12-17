@@ -53,11 +53,27 @@ export function useChat({ storageKey, onReply }) {
       commit([...base, { id: uid(), role: 'user', content: message }]);
 
       try {
-        const data = await assistant.chat({ message, history }, ctrl.signal);
+        const current_path = typeof window !== 'undefined' ? window.location.pathname : undefined;
+        const data = await assistant.chat({ message, history, current_path }, ctrl.signal);
         if (id !== seqRef.current) return true;
         const reply = (data?.reply ?? '').trim() || 'Не удалось сформировать ответ. Попробуйте переформулировать вопрос.';
-        commit([...messagesRef.current, { id: uid(), role: 'model', content: reply }]);
-        setOnline(true);
+        commit([
+          ...messagesRef.current,
+          {
+            id: uid(),
+            role: 'model',
+            content: reply,
+            ai_generated: data?.ai_generated !== false,
+            model: data?.model || '',
+            sources: Array.isArray(data?.sources) ? data.sources : [],
+            navigation: Array.isArray(data?.navigation) ? data.navigation : [],
+            insufficient_data: Boolean(data?.insufficient_data),
+            service_degraded: Boolean(data?.service_degraded),
+            pii_redacted: Boolean(data?.pii_redacted),
+            notice: data?.notice || '',
+          },
+        ]);
+        setOnline(!data?.service_degraded);
         onReplyRef.current?.();
       } catch (e) {
         if (e?.name === 'AbortError' || id !== seqRef.current) return true;

@@ -2,8 +2,8 @@ import { Link, useParams } from 'react-router-dom';
 import { academy } from '../api';
 import { useAuth } from '../AuthContext';
 import { useFetch } from '../hooks/useFetch';
+import { useProgress } from '../hooks/useProgress';
 import { useI18n } from '../i18n';
-import { getDone } from '../progress';
 import Breadcrumbs from '../components/Breadcrumbs';
 import Icon from '../components/Icon';
 import { Cover } from '../components/CourseCard';
@@ -15,8 +15,7 @@ export default function CourseDetail() {
   const { user } = useAuth();
   const { t, countModules, countLessons } = useI18n();
   const { data, error, loading, reload } = useFetch(() => academy.tree(courseId), [courseId]);
-
-  const done = user ? getDone(user.id ?? user.username) : new Set();
+  const { done } = useProgress();
 
   return (
     <StateView loading={loading} error={error} onRetry={reload} skeleton={<CourseDetailSkeleton />}>
@@ -31,6 +30,7 @@ export default function CourseDetail() {
             <Breadcrumbs items={[{ label: t('nav.courses'), to: '/courses' }, { label: course.title }]} />
             <div className="course">
               <div className="course__info">
+                <span className="badge">{t(`categories.${course.category || 'basics'}`)}</span>
                 <h1>{course.title}</h1>
                 {course.description && <p className="course__desc">{course.description}</p>}
                 <p className="course__meta">

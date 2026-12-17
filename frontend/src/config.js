@@ -5,6 +5,7 @@ export const API_BASE = '/api';              // auth-service
 export const ACADEMY_BASE = '/academy-api';  // academy-service
 export const GEMINI_BASE = '/gemini-api';    // chat-сервис (Gemini): /gemini/chat, /gemini/structure-sentence
 export const STAFF_ROLES = ['instructor', 'admin'];
+export const ADMIN_ROLES = ['admin'];
 
 // Подтверждение почты кодом (auth-service: /auth/send-code, /auth/verify-code).
 export const VERIFY_PATH = '/verify-email';

@@ -28,7 +28,10 @@ function parseFields(data) {
 
 function parseMessage(status, data) {
   if (status === 401) return typeof data?.detail === 'string' ? data.detail : 'Нужно войти в аккаунт.';
-  if (status === 403) return 'Недостаточно прав для этого действия.';
+  if (status === 403) {
+    if (typeof data?.detail === 'string' && data.detail) return data.detail;
+    return 'Недостаточно прав для этого действия.';
+  }
   if (status === 404) return 'Не найдено.';
   if (status === 422) {
     if (typeof data?.detail === 'string') return data.detail;
@@ -37,7 +40,10 @@ function parseMessage(status, data) {
     }
     return 'Проверьте введённые данные.';
   }
-  if (status === 429) return 'Слишком много запросов. Попробуйте чуть позже.';
+  if (status === 429) {
+    if (typeof data?.detail === 'string' && data.detail) return data.detail;
+    return 'Слишком много запросов. Попробуйте чуть позже.';
+  }
   if (status >= 500) {
     if (typeof data?.detail === 'string' && data.detail !== 'Internal server error') return data.detail;
     return 'Ошибка на сервере. Попробуйте ещё раз чуть позже.';
@@ -53,19 +59,27 @@ function parseMessage(status, data) {
  * - при 401 шлёт UNAUTHORIZED_EVENT (если не передан silentAuth).
  */
 function makeClient(base) {
-  return async function request(path, { method = 'GET', body, query, signal, silentAuth = false } = {}) {
+  return async function request(
+    path,
+    { method = 'GET', body, query, headers, signal, silentAuth = false } = {}
+  ) {
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(query || {})) {
       if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
     }
     const url = `${base}${path}${qs.size ? `?${qs}` : ''}`;
 
+    const mergedHeaders = {
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...(headers || {}),
+    };
+
     let res;
     try {
       res = await fetch(url, {
         method,
         credentials: 'include',
-        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        headers: Object.keys(mergedHeaders).length ? mergedHeaders : undefined,
         body: body ? JSON.stringify(body) : undefined,
         signal,
       });
@@ -107,11 +121,57 @@ const geminiRequest = makeClient(GEMINI_BASE);
 
 export const api = {
   register: (payload) => authRequest('/auth/register', { method: 'POST', body: payload }),
-  login: (payload) => authRequest('/auth/login', { method: 'POST', body: payload }),
-  // ВНИМАНИЕ: в auth-service пока нет POST /auth/logout (и /auth/refresh) —
-  // без logout httpOnly-cookie остаётся и сессия «воскресает». См. BACKEND_FIXES.md.
+  login: (payload) => authRequest('/auth/login', { method: 'POST', body: payload, silentAuth: true }),
+  login2fa: (payload) => authRequest('/auth/login/2fa', { method: 'POST', body: payload, silentAuth: true }),
+  refresh: (opts) => authRequest('/auth/refresh', { method: 'POST', ...opts }),
   logout: () => authRequest('/auth/logout', { method: 'POST' }),
-  me: () => authRequest('/users/me'),
+  me: (opts) => authRequest('/users/me', opts),
+  updateProfile: (payload) => authRequest('/users/me', { method: 'PATCH', body: payload }),
+  listUsers: (query, signal) => authRequest('/users', { query: { limit: 100, ...query }, signal }),
+  updateUserRole: (userId, role, threeFaToken) =>
+    authRequest(`/users/${userId}/role`, {
+      method: 'PATCH',
+      body: { role },
+      headers: threeFaToken ? { 'X-3FA-Token': threeFaToken } : undefined,
+    }),
+  updateUserStatus: (userId, is_active) =>
+    authRequest(`/users/${userId}/status`, { method: 'PATCH', body: { is_active } }),
+  async exportUsersCsv(threeFaToken) {
+    let res;
+    try {
+      res = await fetch(`${API_BASE}/users/export`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: threeFaToken ? { 'X-3FA-Token': threeFaToken } : undefined,
+      });
+    } catch {
+      throw new ApiError(0, 'Нет связи с сервером. Проверьте, что бэкенд запущен.');
+    }
+    if (!res.ok) {
+      let data = null;
+      try {
+        data = await res.json();
+      } catch {
+        /* ignore */
+      }
+      throw new ApiError(res.status, parseMessage(res.status, data));
+    }
+    return res.blob();
+  },
+  // MFA: 2FA (TOTP), WebAuthn biometrics & 3FA
+  mfaStatus: () => authRequest('/auth/mfa/status'),
+  setup2fa: () => authRequest('/auth/2fa/setup', { method: 'POST' }),
+  enable2fa: (code) => authRequest('/auth/2fa/enable', { method: 'POST', body: { code } }),
+  disable2fa: (payload) => authRequest('/auth/2fa/disable', { method: 'POST', body: payload, silentAuth: true }),
+  webauthnRegisterOptions: () => authRequest('/auth/webauthn/register/options', { method: 'POST' }),
+  webauthnRegisterVerify: (payload) =>
+    authRequest('/auth/webauthn/register/verify', { method: 'POST', body: payload }),
+  webauthnDeleteCredential: (credentialId) =>
+    authRequest(`/auth/webauthn/credentials/${credentialId}`, { method: 'DELETE' }),
+  threeFaChallenge: (action) =>
+    authRequest('/auth/3fa/challenge', { method: 'POST', body: { action } }),
+  threeFaVerify: (payload) =>
+    authRequest('/auth/3fa/verify', { method: 'POST', body: payload, silentAuth: true }),
   // Код подтверждения почты: бэкенд отдаёт 429 при повторе до конца 60-секундного cooldown.
   requestCode: (payload) => authRequest('/auth/send-code', { method: 'POST', body: payload }),
   verifyCode: (payload) => authRequest('/auth/verify-code', { method: 'POST', body: payload }),
@@ -251,7 +311,11 @@ export function invalidateStorageUrl(fileId) {
 }
 
 export const academy = {
-  courses: crud('courses'),
+  courses: {
+    ...crud('courses'),
+    archive: (id) => academyRequest(`/courses/${id}/archive`, { method: 'POST' }),
+    unarchive: (id) => academyRequest(`/courses/${id}/unarchive`, { method: 'POST' }),
+  },
   modules: crud('modules'),
   lessons: {
     ...crud('lessons'),
@@ -259,6 +323,60 @@ export const academy = {
       academyRequest(`/lessons/${lessonId}/media`, { method: 'POST', body }),
     removeMedia: (lessonId, mediaId) =>
       academyRequest(`/lessons/${lessonId}/media/${mediaId}`, { method: 'DELETE' }),
+    async importCsv(moduleId, file) {
+      const formData = new FormData();
+      formData.append('module_id', moduleId);
+      formData.append('file', file);
+      let res;
+      try {
+        res = await fetch(`${ACADEMY_BASE}/lessons/import`, {
+          method: 'POST',
+          credentials: 'include',
+          body: formData,
+        });
+      } catch {
+        throw new ApiError(0, 'Нет связи с сервером. Проверьте, что бэкенд запущен.');
+      }
+      let data = null;
+      try {
+        data = await res.json();
+      } catch {
+        /* ignore */
+      }
+      if (!res.ok) {
+        throw new ApiError(res.status, parseMessage(res.status, data), parseFields(data));
+      }
+      return data;
+    },
+  },
+  applications: {
+    list: (query, signal) => academyRequest('/applications', { query, signal }),
+    create: (body) => academyRequest('/applications', { method: 'POST', body }),
+    transition: (id, body) =>
+      academyRequest(`/applications/${id}/transition`, { method: 'POST', body }),
+    withdraw: (id) => academyRequest(`/applications/${id}/withdraw`, { method: 'POST' }),
+  },
+  slots: {
+    list: (signal) => academyRequest('/slots', { signal }),
+    create: (body) => academyRequest('/slots', { method: 'POST', body }),
+    remove: (id) => academyRequest(`/slots/${id}`, { method: 'DELETE' }),
+    book: (id, participant_name) =>
+      academyRequest(`/slots/${id}/book`, { method: 'POST', body: { participant_name } }),
+    cancelBooking: (id) => academyRequest(`/slots/${id}/book`, { method: 'DELETE' }),
+  },
+  analytics: {
+    summary: (query, signal) => academyRequest('/analytics/summary', { query, signal }),
+  },
+  activity: {
+    list: (query, signal) => academyRequest('/activity', { query: { limit: 100, ...query }, signal }),
+    undo: (logId) => academyRequest(`/activity/${logId}/undo`, { method: 'POST' }),
+  },
+  progress: {
+    list: (signal) => academyRequest('/progress', { signal, silentAuth: true }),
+    complete: (lessonId) => academyRequest(`/progress/lessons/${lessonId}`, { method: 'POST' }),
+    uncomplete: (lessonId) => academyRequest(`/progress/lessons/${lessonId}`, { method: 'DELETE' }),
+    courseSummary: (courseId, signal) =>
+      academyRequest(`/progress/courses/${courseId}`, { signal, silentAuth: true }),
   },
 
   storage: {
@@ -334,11 +452,15 @@ export const academy = {
 export const CHAT_LIMITS = { message: 2000, history: 20, words: 200, word: 30 };
 
 export const assistant = {
-  /** POST /gemini/chat  { message: str(1..2000), history: [{role: 'user'|'model', content}] } → { reply } */
-  chat: ({ message, history }, signal) =>
-    geminiRequest('/gemini/chat', { method: 'POST', body: { message, history }, signal }),
+  /** POST /gemini/chat  { message, history, current_path? } → { reply, ai_generated, sources, navigation, ... } */
+  chat: ({ message, history, current_path }, signal) =>
+    geminiRequest('/gemini/chat', {
+      method: 'POST',
+      body: { message, history, current_path },
+      signal,
+    }),
 
-  /** POST /gemini/structure-sentence  { words: str[](≥1), language: 'ru'|'kz'|'en' } → { sentence } */
+  /** POST /gemini/structure-sentence  { words: str[](≥1), language: 'ru'|'kz'|'en' } → { sentence, ai_generated } */
   structureSentence: ({ words, language }, signal) =>
     geminiRequest('/gemini/structure-sentence', { method: 'POST', body: { words, language }, signal }),
 };

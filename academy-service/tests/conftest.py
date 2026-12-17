@@ -73,7 +73,7 @@ async def db_engine(schema):
     base.AsyncSessionLocal.configure(bind=engine)
     yield engine
     async with engine.begin() as conn:
-        await conn.execute(text("TRUNCATE courses CASCADE"))
+        await conn.execute(text("TRUNCATE courses, applications, practice_slots, activity_logs CASCADE"))
     await engine.dispose()
 
 

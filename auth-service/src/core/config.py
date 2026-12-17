@@ -18,7 +18,9 @@ class Settings(BaseSettings):
     
     cors_origins: list = [
         'http://localhost:3000',
-        'http://127.0.0.1:3000'
+        'http://127.0.0.1:3000',
+        'http://localhost:3200',
+        'http://127.0.0.1:3200',
     ]
     
     auth_jwt: AuthJWT = AuthJWT()
@@ -39,6 +41,21 @@ class Settings(BaseSettings):
     debug: bool = True
 
     COOKIE_SECURE: bool = False
+
+    # ---- Security / Login Rate Limit ----
+    LOGIN_RATE_LIMIT_MAX_ATTEMPTS: int = 5
+    LOGIN_RATE_LIMIT_WINDOW_SEC: int = 300
+
+    # ---- MFA (2FA TOTP & 3FA WebAuthn) ----
+    TOTP_ISSUER: str = "Qolqanat"
+    WEBAUTHN_RP_NAME: str = "Qolqanat"
+    WEBAUTHN_RP_ID: str = "localhost"
+    WEBAUTHN_ORIGINS: list[str] = [
+        "http://localhost:3200",
+        "http://localhost:3000",
+        "http://127.0.0.1:3200",
+        "http://127.0.0.1:3000",
+    ]
 
     model_config = SettingsConfigDict(
             env_file= BASE_DIR / ".env",

@@ -1,8 +1,17 @@
 from datetime import datetime
+from enum import StrEnum
 from typing import Optional
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class CourseCategory(StrEnum):
+    BASICS = "basics"
+    DACTYL = "dactyl"
+    EVERYDAY = "everyday"
+    GLOVE = "glove"
+    PEDAGOGY = "pedagogy"
 
 
 class CourseScheme(BaseModel):
@@ -27,6 +36,10 @@ class CourseScheme(BaseModel):
         max_length=512,
         description="URL to the course cover image",
         examples=["https://storage.yourservice.com/covers/intro.jpg"],
+    )
+    category: CourseCategory = Field(
+        default=CourseCategory.BASICS,
+        description="Course category for catalog filtering",
     )
     is_published: bool = Field(
         default=False,
@@ -58,12 +71,20 @@ class CourseUpdate(BaseModel):
         max_length=512,
         description="Updated cover URL",
     )
+    category: Optional[CourseCategory] = Field(
+        default=None,
+        description="Updated course category",
+    )
     is_published: Optional[bool] = Field(
         default=None,
         description="Updated publication status",
     )
+    is_archived: Optional[bool] = Field(
+        default=None,
+        description="Archive flag (archived courses are hidden from catalog)",
+    )
 
-    @field_validator("title", "is_published")
+    @field_validator("title", "category", "is_published", "is_archived")
     @classmethod
     def _not_null(cls, value):
         # NOT NULL columns: an explicit `null` in PATCH must not reach the DB
@@ -74,7 +95,18 @@ class CourseUpdate(BaseModel):
 
 class CourseResponse(CourseScheme):
     id: UUID
+    is_archived: bool = False
     created_at: datetime
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+    @field_validator("is_archived", mode="before")
+    @classmethod
+    def _coerce_archived(cls, value):
+        return bool(value)
+
+    @field_validator("category", mode="before")
+    @classmethod
+    def _coerce_category(cls, value):
+        return value or CourseCategory.BASICS

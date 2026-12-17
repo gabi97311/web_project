@@ -38,10 +38,24 @@ class Course(Base):
         String(512),
         nullable=True,
     )
+    category: Mapped[str] = mapped_column(
+        String(50),
+        default="basics",
+        server_default="basics",
+        nullable=False,
+        index=True,
+    )
     is_published: Mapped[bool] = mapped_column(
         Boolean,
         default=False,
         nullable=False,
+    )
+    is_archived: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default="false",
+        nullable=False,
+        index=True,
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

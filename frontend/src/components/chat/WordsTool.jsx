@@ -186,6 +186,11 @@ export default function WordsTool() {
           )}
           {!busy && result && (
             <div className={`qc-result__card ${result.ok ? '' : 'is-error'}`}>
+              {result.ok && (
+                <div className="qc-meta">
+                  <span className="qc-aibadge">{t('chat.aiBadge')}</span>
+                </div>
+              )}
               <p>{result.text}</p>
               {result.ok && (
                 <button type="button" className="qc-copy" onClick={copy}>

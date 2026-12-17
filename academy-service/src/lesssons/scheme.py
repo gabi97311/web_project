@@ -109,3 +109,17 @@ class LessonResponse(LessonScheme):
 
 class LessonDetailResponse(LessonResponse):
     media: list[LessonMediaResponse]
+
+
+class CsvRowError(BaseModel):
+    row_number: int
+    title: Optional[str] = None
+    errors: list[str]
+
+
+class LessonImportReport(BaseModel):
+    total_rows: int
+    imported_count: int
+    failed_count: int
+    imported_lessons: list[LessonResponse]
+    row_errors: list[CsvRowError]

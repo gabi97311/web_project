@@ -12,13 +12,29 @@ export function AuthProvider({ children }) {
   const toast = useToast();
 
   // При загрузке страницы спрашиваем сервер, есть ли активная сессия (cookie).
+  // Если access_token истёк, пробуем один раз тихо обновить его через refresh_token.
   useEffect(() => {
     let cancelled = false;
-    api
-      .me()
-      .then((u) => !cancelled && setUser(u))
-      .catch(() => !cancelled && setUser(null))
-      .finally(() => !cancelled && setLoading(false));
+    (async () => {
+      try {
+        const u = await api.me({ silentAuth: true });
+        if (!cancelled) setUser(u);
+      } catch (err) {
+        if (err?.status === 401) {
+          try {
+            await api.refresh({ silentAuth: true });
+            const u = await api.me({ silentAuth: true });
+            if (!cancelled) setUser(u);
+          } catch {
+            if (!cancelled) setUser(null);
+          }
+        } else if (!cancelled) {
+          setUser(null);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
     return () => {
       cancelled = true;
     };
@@ -53,8 +69,23 @@ export function AuthProvider({ children }) {
     return me;
   }, []);
 
+  const updateProfile = useCallback(async (payload) => {
+    const updated = await api.updateProfile(payload);
+    setUser(updated);
+    return updated;
+  }, []);
+
   const login = useCallback(async (username, password) => {
-    await api.login({ username, password });
+    const res = await api.login({ username, password });
+    if (res?.requires_2fa) {
+      return { requires_2fa: true, challenge_token: res.challenge_token };
+    }
+    const me = await refreshUser();
+    return { requires_2fa: false, user: me };
+  }, [refreshUser]);
+
+  const completeLogin2fa = useCallback(async (challenge_token, code) => {
+    await api.login2fa({ challenge_token, code });
     return refreshUser();
   }, [refreshUser]);
 
@@ -64,14 +95,14 @@ export function AuthProvider({ children }) {
     try {
       await api.logout();
     } catch {
-      /* эндпоинта может не быть — состояние на клиенте всё равно сбрасываем */
+      /* даже если сервер недоступен — состояние на клиенте всё равно сбрасываем */
     }
     setUser(null);
   }, []);
 
   const value = useMemo(
-    () => ({ user, loading, login, register, logout, refreshUser }),
-    [user, loading, login, register, logout, refreshUser]
+    () => ({ user, loading, login, completeLogin2fa, register, logout, refreshUser, updateProfile }),
+    [user, loading, login, completeLogin2fa, register, logout, refreshUser, updateProfile]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

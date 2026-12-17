@@ -19,6 +19,14 @@ class AlreadyExistsError(DomainError):
     pass
 
 
+class ConflictError(DomainError):
+    pass
+
+
+class ForbiddenError(DomainError):
+    pass
+
+
 class DomainValidationError(DomainError):
     pass
 

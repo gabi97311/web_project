@@ -22,6 +22,7 @@ if config.config_file_name is not None:
 from src.core.base import Base
 from src.core.config import settings
 from src.user.model import User
+from src.mfa.model import WebAuthnCredential
 
 config.set_main_option("sqlalchemy.url", str(settings.AUTH_DATABASE_URL))
 

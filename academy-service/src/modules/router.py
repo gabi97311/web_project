@@ -3,13 +3,14 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query, status
 
+from src.activity.service import snapshot_module
 from src.modules.scheme import (
     ModuleCreate,
     ModuleDetailResponse,
     ModuleResponse,
     ModuleUpdate,
 )
-from src.utils.dependencies import ServiceDep, StaffOnly
+from src.utils.dependencies import ServiceDep, StaffOnly, StaffUserDep
 
 router = APIRouter(prefix="/modules", tags=["Modules"])
 
@@ -19,13 +20,23 @@ router = APIRouter(prefix="/modules", tags=["Modules"])
     response_model=ModuleResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create a new module in a course",
-    dependencies=[StaffOnly],
 )
 async def create(
     service: ServiceDep,
     create_data: ModuleCreate,
+    staff_user: StaffUserDep,
 ):
-    return await service.module.create(create_data)
+    mod = await service.module.create(create_data)
+    await service.activity.record(
+        actor_id=staff_user.id,
+        actor_role=staff_user.role.value,
+        entity_type="module",
+        entity_id=mod.id,
+        entity_title=mod.title,
+        action="create",
+        after_data=snapshot_module(mod),
+    )
+    return mod
 
 
 @router.get(
@@ -61,14 +72,27 @@ async def get_by_id(
     response_model=ModuleResponse,
     status_code=status.HTTP_200_OK,
     summary="Update module",
-    dependencies=[StaffOnly],
 )
 async def update(
     module_id: UUID,
     update_data: ModuleUpdate,
     service: ServiceDep,
+    staff_user: StaffUserDep,
 ):
-    return await service.module.update(module_id, update_data)
+    existing = await service.module.get_by_id(module_id)
+    before = snapshot_module(existing)
+    updated = await service.module.update(module_id, update_data)
+    await service.activity.record(
+        actor_id=staff_user.id,
+        actor_role=staff_user.role.value,
+        entity_type="module",
+        entity_id=updated.id,
+        entity_title=updated.title,
+        action="update",
+        before_data=before,
+        after_data=snapshot_module(updated),
+    )
+    return updated
 
 
 @router.delete(

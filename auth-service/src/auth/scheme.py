@@ -63,3 +63,9 @@ class TokenInfo(BaseModel):
 
 class MessageResponse(BaseModel):
     message: str
+
+
+class LoginResponse(BaseModel):
+    message: str
+    requires_2fa: bool = False
+    challenge_token: Optional[str] = None

@@ -169,6 +169,21 @@ const PATHS = {
       <path d="M21 3v5h-5" />
     </>
   ),
+  chart: (
+    <>
+      <path d="M4 20h16" />
+      <rect x="6" y="12" width="3" height="8" rx="0.5" />
+      <rect x="11" y="7" width="3" height="13" rx="0.5" />
+      <rect x="16" y="4" width="3" height="16" rx="0.5" />
+    </>
+  ),
+  history: (
+    <>
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+      <path d="M3 3v5h5" />
+      <path d="M12 7v5l3 2" />
+    </>
+  ),
 };
 
 export default function Icon({ name, size = 20, className = '' }) {

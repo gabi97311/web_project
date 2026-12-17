@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { academy } from '../api';
 import { useAuth } from '../AuthContext';
 import { useFetch } from '../hooks/useFetch';
 import { percentDone, useCourseStats } from '../hooks/useCourseStats';
+import { COURSE_CATEGORIES, useProgress } from '../hooks/useProgress';
 import { useI18n } from '../i18n';
-import { getProgress } from '../progress';
 import CourseCard from '../components/CourseCard';
 import Icon from '../components/Icon';
 import { CourseGridSkeleton, EmptyState } from '../components/Skeleton';
@@ -15,10 +15,27 @@ import { ActivityCalendar, LevelCard } from '../components/Sidebar';
 export default function Courses() {
   const { user } = useAuth();
   const { t, countLessons } = useI18n();
-  const { data, error, loading, reload } = useFetch(() => academy.courses.list({ is_published: true }), []);
-  const stats = useCourseStats(data);
   const [q, setQ] = useState('');
+  const [debouncedQ, setDebouncedQ] = useState('');
+  const [category, setCategory] = useState('all');
   const [filter, setFilter] = useState('all');
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQ(q.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [q]);
+
+  const { data, error, loading, reload } = useFetch(
+    () =>
+      academy.courses.list({
+        is_published: true,
+        category: category === 'all' ? undefined : category,
+        search: debouncedQ || undefined,
+      }),
+    [category, debouncedQ]
+  );
+  const stats = useCourseStats(data);
+  const { progress, done } = useProgress();
 
   const filters = [
     { id: 'all', label: t('courses.all') },
@@ -27,28 +44,23 @@ export default function Courses() {
     { id: 'new', label: t('courses.new') },
   ];
 
-  const progress = user ? getProgress(user.id ?? user.username) : {};
-  const done = new Set(Object.keys(progress));
   const pctOf = (c) => (user ? percentDone(stats[c.id], done) : undefined);
   const card = (c) => <CourseCard key={c.id} course={c} stats={stats[c.id]} pct={pctOf(c)} />;
   const needle = q.trim().toLowerCase();
+  const hasFilters = Boolean(needle) || category !== 'all' || filter !== 'all';
 
   const resume = useMemo(() => {
-    if (!data || !user) return null;
+    if (!data || !user || hasFilters) return null;
     const last = (c) => Math.max(0, ...(stats[c.id]?.lessonIds || []).map((id) => progress[id] || 0));
     const started = data
       .filter((c) => last(c) > 0 && percentDone(stats[c.id], done) < 100)
       .sort((a, b) => last(b) - last(a));
     return started[0] || null;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, stats, user]);
+  }, [data, stats, user, progress, done, hasFilters]);
 
   const filtered = useMemo(() => {
     if (!data) return [];
     let list = data;
-    if (needle) {
-      list = list.filter((c) => `${c.title} ${c.description || ''}`.toLowerCase().includes(needle));
-    }
     if (user && filter !== 'all') {
       list = list.filter((c) => {
         const p = percentDone(stats[c.id], done);
@@ -57,14 +69,13 @@ export default function Courses() {
         if (filter === 'new') return p === 0;
         return true;
       });
-    } else if (!needle && resume) {
+    } else if (!hasFilters && resume) {
       list = list.filter((c) => c.id !== resume.id);
     }
     return list;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, needle, resume, user, filter, stats]);
+  }, [data, resume, user, filter, stats, done, hasFilters]);
 
-  const lessonsDone = Object.keys(progress).length;
+  const lessonsDone = done.size;
   const resumeStats = resume && stats[resume.id];
   const resumePct = resume ? percentDone(resumeStats, done) : 0;
   const resumeDone = resumeStats ? resumeStats.lessonIds.filter((id) => done.has(id)).length : 0;
@@ -83,8 +94,30 @@ export default function Courses() {
           </label>
         </div>
 
+        <div className="catbar" role="group" aria-label={t('courses.categoryLabel')}>
+          <button
+            type="button"
+            className={`fchip ${category === 'all' ? 'is-on' : ''}`}
+            aria-pressed={category === 'all'}
+            onClick={() => setCategory('all')}
+          >
+            {t('categories.all')}
+          </button>
+          {COURSE_CATEGORIES.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              className={`fchip ${category === cat ? 'is-on' : ''}`}
+              aria-pressed={category === cat}
+              onClick={() => setCategory(cat)}
+            >
+              {t(`categories.${cat}`)}
+            </button>
+          ))}
+        </div>
+
         <StateView loading={loading} error={error} onRetry={reload} skeleton={<CourseGridSkeleton count={6} />}>
-          {resume && !needle && filter === 'all' ? (
+          {resume && !hasFilters ? (
             <section className="resume" aria-labelledby="resume-title">
               <div className="resume__body">
                 <p className="resume__eyebrow">{t('courses.resumeEyebrow')}</p>
@@ -102,7 +135,7 @@ export default function Courses() {
                 {t('courses.resumeBtn')} <Icon name="arrowRight" size={20} />
               </Link>
             </section>
-          ) : !needle && filter === 'all' && (
+          ) : !hasFilters && (
             <section className="resume resume--hero" aria-labelledby="academy-hero-banner">
               <div className="resume__body">
                 <p className="resume__eyebrow">Qolqanat Academy</p>
@@ -116,7 +149,15 @@ export default function Courses() {
           <section className="csec" aria-labelledby="all-courses">
             <div className="csec__head">
               <h2 id="all-courses">
-                {needle ? t('courses.searchResults') : filter !== 'all' ? filters.find((f) => f.id === filter)?.label : resume ? t('courses.otherCourses') : t('courses.allCourses')}
+                {needle
+                  ? t('courses.searchResults')
+                  : category !== 'all'
+                    ? t(`categories.${category}`)
+                    : filter !== 'all'
+                      ? filters.find((f) => f.id === filter)?.label
+                      : resume
+                        ? t('courses.otherCourses')
+                        : t('courses.allCourses')}
               </h2>
               {user && data?.length > 0 && (
                 <div className="fchips" role="group" aria-label={t('courses.allCourses')}>
@@ -140,21 +181,22 @@ export default function Courses() {
             ) : (
               <EmptyState
                 icon={needle ? 'search' : 'book'}
-                title={needle ? t('courses.emptySearchTitle') : filter !== 'all' ? t('courses.emptyFilterTitle') : t('courses.emptyAllTitle')}
+                title={needle ? t('courses.emptySearchTitle') : hasFilters ? t('courses.emptyFilterTitle') : t('courses.emptyAllTitle')}
                 description={
                   needle
                     ? t('courses.emptySearchDesc', { q: q.trim() })
-                    : filter !== 'all'
+                    : hasFilters
                       ? t('courses.emptyFilterDesc')
                       : t('courses.emptyAllDesc')
                 }
                 action={
-                  needle || filter !== 'all' ? (
+                  hasFilters ? (
                     <button
                       type="button"
                       className="btn btn--ghost btn--sm"
                       onClick={() => {
                         setQ('');
+                        setCategory('all');
                         setFilter('all');
                       }}
                     >

@@ -16,7 +16,9 @@ class Settings(BaseSettings):
 
     cors_origins: list = [
         'http://localhost:3000',
-        'http://127.0.0.1:3000'
+        'http://127.0.0.1:3000',
+        'http://localhost:3200',
+        'http://127.0.0.1:3200',
     ]
 
     auth_jwt: AuthJWT = AuthJWT()
